@@ -39,11 +39,21 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Compiler l'APK Debug
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --refresh-dependencies || (sleep 30 && ./gradlew assembleDebug)
 
       - name: Publier l'APK en Artifact téléchargeable
         uses: actions/upload-artifact@v4
