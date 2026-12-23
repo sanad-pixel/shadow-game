@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SHADOW — Le jeu des deux mondes (Mode Éveil)</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#040711" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+    :root {
+      --bg-void: #040711;
+      --gold: #fbbf24;
+      --gold-deep: #f59e0b;
+      --cyan: #22d3ee;
+      --blue: #3b82f6;
+      --purple: #a855f7;
+      --glass-bg: rgba(9, 16, 34, 0.72);
+      --glass-border: rgba(148, 163, 184, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-void);
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+    }
+
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      touch-action: none;
+      z-index: 1;
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .glass-btn {
+      background: rgba(15, 25, 50, 0.76);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .glass-btn:hover:not(:disabled) {
+      background: rgba(25, 38, 72, 0.88);
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+    .glass-btn:active:not(:disabled) {
+      transform: scale(0.94);
+    }
+    .glass-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .glass-btn.eveil-active {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.35) 0%, rgba(34, 211, 238, 0.25) 100%);
+      border-color: rgba(192, 132, 252, 0.75);
+      box-shadow: 0 0 18px rgba(168, 85, 247, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      color: #f3e8ff;
+    }
+
+    .btn-primary-gold {
+      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+      color: #040711;
+      box-shadow: 0 10px 28px rgba(245, 158, 11, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+    }
+    .btn-primary-gold:hover {
+      filter: brightness(1.08);
+      box-shadow: 0 12px 34px rgba(245, 158, 11, 0.5);
+    }
+    .btn-primary-gold:active {
+      transform: scale(0.96);
+    }
+
+    .screen-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.28s ease, visibility 0.28s ease;
+    }
+    .screen-overlay.hidden-screen {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .history-drawer {
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+    .history-drawer.collapsed {
+      transform: translateX(calc(100% + 20px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .thin-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.32); border-radius: 999px; }
+
+    .dpad-touch {
+      background: rgba(11, 20, 42, 0.68);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform 0.08s ease, border-color 0.1s ease, background 0.1s ease;
+    }
+    .dpad-touch:active {
+      transform: scale(0.9);
+      border-color: var(--cyan);
+      background: rgba(34, 211, 238, 0.2);
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- ================= HUD EN JEU ================= -->
+  <div id="hudLayer" class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-5 opacity-0 transition-opacity duration-300">
+    <div class="flex items-start justify-between gap-2 pointer-events-auto flex-wrap">
+      <div class="flex items-center gap-2">
+        <button id="btnBackToLevels" class="glass-btn p-2.5 rounded-xl text-slate-200 cursor-pointer" title="Sélection des niveaux">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h16"/>
+          </svg>
+        </button>
+        <div class="glass-panel rounded-xl px-3 py-1.5 flex items-center gap-3">
+          <div>
+            <div class="text-[9px] uppercase tracking-[0.16em] text-slate-400 font-semibold">Niveau</div>
+            <div class="text-xs sm:text-sm font-bold text-white leading-tight">
+              <span id="hudLevelNum">1</span><span class="text-slate-500">/100</span>
+              <span id="hudLevelName" class="hidden sm:inline text-slate-400 font-medium ml-1">• Éveil</span>
+            </div>
+          </div>
+          <div class="w-px h-6 bg-slate-700/60"></div>
+          <div>
+            <div class="text-[9px] uppercase tracking-[0.16em] text-slate-400 font-semibold">Chrono</div>
+            <div id="hudTimer" class="text-xs sm:text-sm font-bold text-[#22d3ee] tabular-nums leading-tight">00:00.0</div>
+          </div>
+          <div class="w-px h-6 bg-slate-700/60"></div>
+          <div>
+            <div class="text-[9px] uppercase tracking-[0.16em] text-slate-400 font-semibold">Coups</div>
+            <div class="text-xs sm:text-sm font-bold text-[#fbbf24] tabular-nums leading-tight">
+              <span id="hudMoves">0</span><span class="text-slate-500 font-medium"> / <span id="hudPar">6</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <label for="bgPhotoInput" class="glass-btn px-2.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer text-rose-200 border-rose-500/40" title="Charger une photo de Madara en arrière-plan">
+          <span>Photo</span>
+          <input id="bgPhotoInput" type="file" accept="image/*" class="hidden" />
+        </label>
+        <button id="btnGfxMode" class="glass-btn eveil-active px-2.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer" title="Basculer le mode graphique (G)">
+          <span id="gfxDot" class="w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_8px_#c084fc]"></span>
+          <span id="gfxLabel">Mode : Éveil</span>
+        </button>
+        <button id="btnUndo" class="glass-btn p-2.5 rounded-xl text-slate-200 cursor-pointer" title="Annuler (Z)" disabled>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5M3 10l5 5"/>
+          </svg>
+        </button>
+        <button id="btnReset" class="glass-btn p-2.5 rounded-xl text-amber-300 cursor-pointer" title="Recommencer (R)">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 11a8 8 0 10-2.34 5.66L20 14"/>
+          </svg>
+        </button>
+        <button id="btnToggleHistory" class="glass-btn p-2.5 rounded-xl text-[#22d3ee] cursor-pointer" title="Historique des coups">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </button>
+        <button id="btnMute" class="glass-btn p-2.5 rounded-xl text-[#fbbf24] cursor-pointer" title="Musique & Audio">
+          <svg id="iconSoundOn" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+          </svg>
+          <svg id="iconSoundOff" class="w-4 h-4 hidden text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex items-end justify-between gap-2 pointer-events-auto">
+      <div class="hidden sm:flex items-center gap-2 glass-panel rounded-xl px-3 py-1.5 text-[11px] text-slate-400">
+        <span class="w-2 h-2 rounded-full bg-[#fbbf24]"></span>
+        <span>Lumière : Normal</span>
+        <span class="text-slate-600">•</span>
+        <span class="w-2 h-2 rounded-full bg-[#22d3ee]"></span>
+        <span>Ombre : Inversé</span>
+        <span class="text-slate-600">•</span>
+        <span class="text-slate-500">Flèches/ZQSD • Z Annuler • R Reset • G Éveil</span>
+      </div>
+
+      <div class="ml-auto sm:ml-0 grid grid-cols-3 gap-1.5 w-[132px] sm:w-[144px]">
+        <div></div>
+        <button data-dir="up" class="dpad-touch h-10 sm:h-11 rounded-xl flex items-center justify-center text-white cursor-pointer" aria-label="Haut">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+        </button>
+        <div></div>
+        <button data-dir="left" class="dpad-touch h-10 sm:h-11 rounded-xl flex items-center justify-center text-white cursor-pointer" aria-label="Gauche">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+        <button data-dir="down" class="dpad-touch h-10 sm:h-11 rounded-xl flex items-center justify-center text-white cursor-pointer" aria-label="Bas">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <button data-dir="right" class="dpad-touch h-10 sm:h-11 rounded-xl flex items-center justify-center text-white cursor-pointer" aria-label="Droite">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= PANNEAU HISTORIQUE REPLIABLE ================= -->
+  <aside id="historyDrawer" class="history-drawer collapsed fixed top-20 right-4 bottom-24 z-15 w-60 glass-panel rounded-2xl p-3.5 flex flex-col gap-2.5">
+    <div class="flex items-center justify-between border-b border-slate-700/60 pb-2">
+      <div>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-white">Historique</h3>
+        <p class="text-[10px] text-slate-400">Cliquez pour rembobiner</p>
+      </div>
+      <button id="btnCloseHistory" class="p-1 rounded-lg hover:bg-slate-800 text-slate-400 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="historyList" class="thin-scroll flex-1 overflow-y-auto flex flex-col gap-1.5 pr-1">
+      <div class="text-xs text-slate-500 italic text-center py-6">Aucun mouvement</div>
+    </div>
+  </aside>
+
+  <!-- ================= ÉCRAN TITRE ================= -->
+  <section id="titleScreen" class="screen-overlay bg-[#040711]/55 backdrop-blur-sm p-6">
+    <div class="glass-panel max-w-md w-full rounded-3xl p-8 text-center flex flex-col items-center gap-6">
+      <div class="flex items-center gap-3">
+        <span class="w-4 h-4 rounded-full bg-[#fbbf24] shadow-[0_0_20px_#fbbf24]"></span>
+        <span class="w-10 h-px bg-gradient-to-r from-[#fbbf24] via-purple-400 to-[#22d3ee]"></span>
+        <span class="w-4 h-4 rounded-full bg-[#22d3ee] shadow-[0_0_20px_#22d3ee]"></span>
+      </div>
+      <div>
+        <h1 class="text-4xl sm:text-5xl font-extrabold tracking-[0.26em] text-transparent bg-clip-text bg-gradient-to-r from-[#fbbf24] via-white to-[#22d3ee]">
+          SHADOW
+        </h1>
+        <p class="text-xs sm:text-sm uppercase tracking-[0.28em] text-slate-400 mt-2 font-medium">
+          Le jeu des deux mondes
+        </p>
+        <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-400/35 text-[10px] font-bold uppercase tracking-widest text-purple-300">
+          Mode Éveil inclus
+        </div>
+      </div>
+      <p class="text-xs sm:text-sm text-slate-300/85 leading-relaxed">
+        Guidez simultanément la <span class="text-[#fbbf24] font-semibold">Lumière</span> et l'<span class="text-[#22d3ee] font-semibold">Ombre</span> vers leurs portes. Chaque mouvement s'inverse entre les deux mondes.
+      </p>
+      <div class="w-full flex flex-col gap-2.5">
+        <button id="btnPlay" class="btn-primary-gold w-full py-3.5 rounded-2xl text-sm font-extrabold uppercase tracking-[0.16em] cursor-pointer">
+          Jouer
+        </button>
+        <button id="btnOpenLevelsFromTitle" class="glass-btn w-full py-3 rounded-2xl text-xs font-bold uppercase tracking-[0.14em] text-slate-200 cursor-pointer">
+          Choisir un niveau
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SÉLECTION DES NIVEAUX ================= -->
+  <section id="levelsScreen" class="screen-overlay hidden-screen bg-[#040711]/75 backdrop-blur-md p-4 sm:p-6">
+    <div class="glass-panel max-w-2xl w-full rounded-3xl p-5 sm:p-7 flex flex-col gap-5 max-h-[90vh]">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-wide text-white">Niveaux</h2>
+          <p class="text-xs text-slate-400 mt-0.5">100 énigmes progressives • Progression sauvegardée</p>
+        </div>
+        <button id="btnCloseLevelsScreen" class="glass-btn p-2 rounded-xl text-slate-300 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="levelsGrid" class="thin-scroll grid grid-cols-2 sm:grid-cols-5 gap-3 overflow-y-auto pr-1"></div>
+    </div>
+  </section>
+
+  <!-- ================= ÉCRAN DE VICTOIRE ================= -->
+  <section id="victoryScreen" class="screen-overlay hidden-screen bg-[#040711]/70 backdrop-blur-sm p-4">
+    <div class="glass-panel max-w-sm w-full rounded-3xl p-7 text-center flex flex-col items-center gap-5 border-[#fbbf24]/40">
+      <div class="text-[10px] uppercase tracking-[0.24em] font-bold text-[#fbbf24] bg-[#fbbf24]/10 px-3 py-1 rounded-full border border-[#fbbf24]/30">
+        Harmonie atteinte
+      </div>
+      <h2 id="victoryTitle" class="text-2xl font-extrabold text-white">Niveau 1 terminé</h2>
+
+      <div id="victoryStars" class="flex items-center justify-center gap-2"></div>
+
+      <div class="w-full grid grid-cols-3 gap-2 bg-slate-950/55 rounded-2xl p-3 border border-slate-800/80">
+        <div>
+          <div class="text-[9px] uppercase text-slate-400">Temps</div>
+          <div id="vicTime" class="text-sm font-bold text-[#22d3ee] tabular-nums">00:08.4</div>
+        </div>
+        <div class="border-x border-slate-800">
+          <div class="text-[9px] uppercase text-slate-400">Coups</div>
+          <div id="vicMoves" class="text-sm font-bold text-[#fbbf24] tabular-nums">6</div>
+        </div>
+        <div>
+          <div class="text-[9px] uppercase text-slate-400">Par</div>
+          <div id="vicPar" class="text-sm font-bold text-slate-200 tabular-nums">6</div>
+        </div>
+      </div>
+
+      <div class="w-full flex flex-col gap-2">
+        <button id="btnNextLevel" class="btn-primary-gold w-full py-3 rounded-2xl text-xs font-extrabold uppercase tracking-[0.14em] cursor-pointer">
+          Niveau suivant
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnReplay" class="glass-btn py-2.5 rounded-xl text-xs font-semibold text-slate-200 cursor-pointer">Rejouer</button>
+          <button id="btnVicLevels" class="glass-btn py-2.5 rounded-xl text-xs font-semibold text-slate-200 cursor-pointer">Niveaux</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const LEVELS = [{"name": "Éveil", "par": 4, "light": {"start": [1, 2], "door": [5, 2], "walls": [[3, 1], [3, 3]], "portals": []}, "shadow": {"start": [4, 2], "door": [0, 2], "walls": [[2, 1], [2, 3]], "portals": []}}, {"name": "Reflet", "par": 7, "light": {"start": [1, 1], "door": [4, 4], "walls": [[2, 2], [3, 2]], "portals": []}, "shadow": {"start": [4, 4], "door": [1, 1], "walls": [[2, 3], [3, 3]], "portals": []}}, {"name": "Symétrie", "par": 8, "light": {"start": [0, 2], "door": [4, 0], "walls": [[2, 1], [2, 2], [4, 3]], "portals": []}, "shadow": {"start": [5, 3], "door": [1, 5], "walls": [[3, 3], [3, 4], [1, 2]], "portals": []}}, {"name": "Butoir", "par": 9, "light": {"start": [0, 1], "door": [4, 3], "walls": [[2, 0], [2, 1], [2, 2], [4, 1]], "portals": []}, "shadow": {"start": [5, 4], "door": [1, 1], "walls": [[3, 2], [3, 3], [1, 4]], "portals": []}}, {"name": "Décalage", "par": 10, "light": {"start": [0, 0], "door": [5, 4], "walls": [[1, 1], [2, 2], [3, 1], [4, 3]], "portals": []}, "shadow": {"start": [5, 5], "door": [0, 2], "walls": [[4, 4], [3, 3], [2, 4], [1, 2]], "portals": []}}, {"name": "L'Étau", "par": 11, "light": {"start": [1, 4], "door": [4, 1], "walls": [[0, 2], [1, 2], [3, 2], [3, 3], [5, 1]], "portals": []}, "shadow": {"start": [4, 1], "door": [1, 4], "walls": [[2, 2], [2, 3], [4, 3], [5, 3]], "portals": []}}, {"name": "Portail", "par": 8, "light": {"start": [0, 0], "door": [5, 5], "walls": [[2, 0], [2, 1], [2, 2], [3, 3], [3, 4], [3, 5]], "portals": [{"a": [1, 2], "b": [4, 3], "color": "#a855f7"}]}, "shadow": {"start": [5, 5], "door": [0, 0], "walls": [[3, 0], [3, 1], [3, 2], [2, 3], [2, 4], [2, 5]], "portals": [{"a": [4, 3], "b": [1, 2], "color": "#ec4899"}]}}, {"name": "Faille", "par": 10, "light": {"start": [0, 5], "door": [5, 0], "walls": [[1, 3], [2, 3], [2, 4], [3, 1], [4, 1], [4, 2]], "portals": [{"a": [1, 5], "b": [4, 0], "color": "#a855f7"}]}, "shadow": {"start": [5, 0], "door": [0, 5], "walls": [[4, 2], [3, 2], [2, 4], [1, 4]], "portals": [{"a": [4, 0], "b": [1, 4], "color": "#ec4899"}]}}, {"name": "Dédale", "par": 12, "light": {"start": [0, 2], "door": [5, 3], "walls": [[1, 0], [1, 1], [2, 2], [3, 2], [3, 4], [4, 4]], "portals": [{"a": [0, 0], "b": [5, 5], "color": "#a855f7"}]}, "shadow": {"start": [5, 3], "door": [0, 2], "walls": [[4, 5], [4, 4], [3, 3], [2, 3], [2, 1], [1, 1]], "portals": [{"a": [5, 5], "b": [0, 0], "color": "#ec4899"}]}}, {"name": "Harmonie", "par": 14, "light": {"start": [0, 0], "door": [5, 5], "walls": [[1, 0], [1, 2], [2, 2], [3, 1], [3, 3], [3, 4], [4, 1]], "portals": [{"a": [0, 3], "b": [4, 4], "color": "#a855f7"}]}, "shadow": {"start": [5, 5], "door": [0, 0], "walls": [[4, 5], [4, 3], [3, 3], [2, 4], [2, 2], [2, 1], [1, 4]], "portals": [{"a": [5, 2], "b": [1, 1], "color": "#ec4899"}]}}, {"name": "Mirage 1", "par": 13, "light": {"start": [1, 3], "door": [2, 0], "walls": [[5, 3], [2, 1], [4, 1], [2, 5], [1, 5]], "portals": []}, "shadow": {"start": [0, 5], "door": [4, 3], "walls": [[1, 0], [1, 4], [2, 0], [0, 0], [2, 5]], "portals": []}}, {"name": "Mirage 2", "par": 13, "light": {"start": [5, 0], "door": [2, 3], "walls": [[1, 0], [1, 1], [3, 3], [0, 1], [3, 2]], "portals": []}, "shadow": {"start": [1, 0], "door": [5, 5], "walls": [[0, 4], [2, 4], [3, 2], [3, 1]], "portals": []}}, {"name": "Mirage 3", "par": 15, "light": {"start": [3, 0], "door": [1, 3], "walls": [[2, 0], [5, 0], [5, 1], [3, 3]], "portals": []}, "shadow": {"start": [4, 4], "door": [0, 5], "walls": [[2, 3], [3, 0], [5, 5], [0, 2]], "portals": []}}, {"name": "Mirage 4", "par": 9, "light": {"start": [1, 3], "door": [5, 3], "walls": [[3, 1], [3, 5], [3, 3], [3, 2], [0, 2]], "portals": []}, "shadow": {"start": [4, 5], "door": [1, 2], "walls": [[0, 2], [3, 2], [2, 5], [1, 0], [1, 4]], "portals": []}}, {"name": "Mirage 5", "par": 7, "light": {"start": [0, 3], "door": [2, 0], "walls": [[4, 3], [3, 2], [1, 0], [5, 4]], "portals": []}, "shadow": {"start": [5, 1], "door": [5, 4], "walls": [[0, 2], [0, 4], [2, 1], [2, 5]], "portals": []}}, {"name": "Mirage 6", "par": 15, "light": {"start": [0, 5], "door": [4, 4], "walls": [[2, 5], [2, 4], [3, 3], [4, 3], [2, 1]], "portals": []}, "shadow": {"start": [4, 5], "door": [5, 3], "walls": [[0, 4], [5, 5], [4, 0], [2, 0], [2, 4], [3, 1]], "portals": []}}, {"name": "Mirage 7", "par": 10, "light": {"start": [2, 3], "door": [5, 2], "walls": [[2, 4], [1, 5], [0, 5], [4, 5], [0, 1], [4, 4]], "portals": []}, "shadow": {"start": [5, 1], "door": [2, 4], "walls": [[5, 3], [5, 2], [0, 0], [4, 0], [4, 2], [5, 5]], "portals": []}}, {"name": "Mirage 8", "par": 7, "light": {"start": [3, 4], "door": [1, 1], "walls": [[5, 5], [1, 5], [2, 2], [5, 1], [3, 3], [3, 5]], "portals": []}, "shadow": {"start": [3, 2], "door": [4, 4], "walls": [[4, 2], [5, 4], [1, 1], [0, 4], [2, 2]], "portals": []}}, {"name": "Mirage 9", "par": 8, "light": {"start": [5, 1], "door": [3, 4], "walls": [[2, 0], [5, 5], [0, 5], [3, 3]], "portals": []}, "shadow": {"start": [2, 5], "door": [2, 1], "walls": [[0, 4], [0, 5], [2, 4], [4, 4], [3, 3]], "portals": []}}, {"name": "Mirage 10", "par": 16, "light": {"start": [3, 2], "door": [4, 5], "walls": [[2, 5], [0, 4], [1, 4], [3, 0]], "portals": []}, "shadow": {"start": [3, 4], "door": [0, 3], "walls": [[2, 5], [4, 1], [5, 1], [4, 2], [1, 0]], "portals": []}}, {"name": "Ombre 1", "par": 16, "light": {"start": [2, 1], "door": [5, 1], "walls": [[4, 4], [2, 2], [3, 3], [2, 4], [5, 2], [0, 5], [3, 5]], "portals": []}, "shadow": {"start": [1, 0], "door": [4, 5], "walls": [[5, 0], [1, 1], [1, 5], [5, 4], [3, 3], [1, 2]], "portals": []}}, {"name": "Ombre 2", "par": 17, "light": {"start": [2, 4], "door": [4, 3], "walls": [[1, 0], [1, 4], [3, 1], [0, 3], [4, 2]], "portals": []}, "shadow": {"start": [3, 4], "door": [5, 0], "walls": [[4, 1], [4, 4], [5, 3], [5, 5], [5, 2], [0, 2]], "portals": []}}, {"name": "Ombre 3", "par": 18, "light": {"start": [1, 3], "door": [5, 0], "walls": [[5, 3], [1, 5], [1, 4], [1, 0], [4, 3], [4, 0]], "portals": []}, "shadow": {"start": [1, 5], "door": [5, 1], "walls": [[1, 0], [5, 0], [1, 2], [0, 4], [4, 0], [0, 2]], "portals": []}}, {"name": "Ombre 4", "par": 8, "light": {"start": [0, 3], "door": [2, 0], "walls": [[1, 5], [3, 3], [1, 3], [3, 2], [1, 1]], "portals": []}, "shadow": {"start": [2, 2], "door": [3, 4], "walls": [[0, 3], [3, 2], [2, 5], [1, 5], [4, 0], [3, 3], [4, 2]], "portals": []}}, {"name": "Ombre 5", "par": 13, "light": {"start": [2, 4], "door": [5, 3], "walls": [[4, 4], [3, 2], [2, 5], [1, 3], [5, 0], [4, 5], [2, 1]], "portals": []}, "shadow": {"start": [2, 1], "door": [4, 5], "walls": [[2, 3], [1, 4], [2, 4], [0, 4], [1, 5]], "portals": []}}, {"name": "Ombre 6", "par": 7, "light": {"start": [0, 1], "door": [2, 2], "walls": [[1, 0], [0, 5], [5, 5], [3, 2], [1, 3], [4, 1], [2, 3]], "portals": []}, "shadow": {"start": [5, 4], "door": [4, 2], "walls": [[1, 2], [5, 5], [5, 2], [0, 1], [1, 1], [1, 0], [0, 4]], "portals": []}}, {"name": "Ombre 7", "par": 17, "light": {"start": [0, 4], "door": [4, 0], "walls": [[2, 1], [5, 2], [3, 5], [0, 5], [2, 4]], "portals": []}, "shadow": {"start": [3, 5], "door": [5, 3], "walls": [[2, 2], [3, 0], [4, 0], [5, 4], [0, 1]], "portals": []}}, {"name": "Ombre 8", "par": 7, "light": {"start": [5, 3], "door": [1, 3], "walls": [[1, 0], [4, 2], [5, 4], [2, 1], [1, 2], [0, 2]], "portals": []}, "shadow": {"start": [3, 4], "door": [5, 5], "walls": [[4, 4], [4, 5], [5, 1], [3, 0], [3, 1], [2, 0]], "portals": []}}, {"name": "Ombre 9", "par": 18, "light": {"start": [4, 3], "door": [5, 1], "walls": [[2, 3], [2, 5], [0, 2], [3, 0], [2, 1], [3, 2]], "portals": []}, "shadow": {"start": [0, 2], "door": [2, 4], "walls": [[4, 4], [2, 1], [1, 2], [1, 4], [2, 3], [3, 3], [1, 5]], "portals": []}}, {"name": "Ombre 10", "par": 7, "light": {"start": [5, 0], "door": [2, 1], "walls": [[5, 1], [4, 3], [2, 3], [3, 0], [0, 3], [1, 3]], "portals": []}, "shadow": {"start": [2, 2], "door": [3, 4], "walls": [[5, 5], [3, 2], [5, 0], [4, 0], [5, 2]], "portals": []}}, {"name": "Faille 1", "par": 12, "light": {"start": [2, 2], "door": [0, 4], "walls": [[3, 5], [3, 4], [5, 0], [5, 2], [1, 4], [0, 0], [1, 3], [1, 2]], "portals": [{"a": [5, 1], "b": [4, 5], "color": "#a855f7"}]}, "shadow": {"start": [5, 1], "door": [4, 5], "walls": [[1, 5], [5, 2], [1, 2], [5, 0], [4, 3]], "portals": [{"a": [2, 2], "b": [0, 4], "color": "#ec4899"}]}}, {"name": "Faille 2", "par": 12, "light": {"start": [5, 1], "door": [2, 1], "walls": [[4, 5], [1, 0], [0, 2], [3, 4], [0, 3], [1, 2]], "portals": [{"a": [0, 5], "b": [0, 0], "color": "#a855f7"}]}, "shadow": {"start": [0, 5], "door": [0, 0], "walls": [[4, 1], [4, 0], [3, 4], [3, 5], [2, 0], [0, 2], [4, 5], [3, 2]], "portals": [{"a": [5, 1], "b": [2, 1], "color": "#ec4899"}]}}, {"name": "Faille 3", "par": 15, "light": {"start": [2, 0], "door": [2, 4], "walls": [[3, 0], [1, 5], [2, 5], [4, 3], [0, 0]], "portals": [{"a": [5, 3], "b": [0, 2], "color": "#a855f7"}]}, "shadow": {"start": [5, 3], "door": [0, 2], "walls": [[4, 2], [4, 4], [0, 3], [1, 1], [5, 5], [1, 2], [4, 3]], "portals": [{"a": [2, 0], "b": [2, 4], "color": "#ec4899"}]}}, {"name": "Faille 4", "par": 8, "light": {"start": [3, 2], "door": [5, 1], "walls": [[0, 2], [3, 4], [2, 3], [1, 0], [4, 1]], "portals": [{"a": [3, 5], "b": [5, 4], "color": "#a855f7"}]}, "shadow": {"start": [3, 5], "door": [5, 4], "walls": [[4, 5], [4, 0], [5, 5], [2, 2], [2, 3], [4, 4], [5, 2], [0, 3]], "portals": [{"a": [3, 2], "b": [5, 1], "color": "#ec4899"}]}}, {"name": "Faille 5", "par": 9, "light": {"start": [5, 1], "door": [1, 2], "walls": [[1, 1], [3, 5], [5, 5], [1, 0], [5, 0], [1, 4]], "portals": [{"a": [0, 3], "b": [3, 1], "color": "#a855f7"}]}, "shadow": {"start": [0, 3], "door": [3, 1], "walls": [[2, 1], [5, 3], [5, 2], [3, 5], [2, 4], [4, 4], [2, 0], [3, 0]], "portals": [{"a": [5, 1], "b": [1, 2], "color": "#ec4899"}]}}, {"name": "Faille 6", "par": 9, "light": {"start": [0, 5], "door": [4, 1], "walls": [[1, 5], [5, 3], [0, 3], [3, 4], [4, 3], [5, 4], [4, 0], [2, 3]], "portals": [{"a": [3, 5], "b": [3, 0], "color": "#a855f7"}]}, "shadow": {"start": [3, 5], "door": [3, 0], "walls": [[5, 4], [2, 1], [1, 3], [0, 2], [3, 2], [1, 5], [4, 4], [4, 2]], "portals": [{"a": [0, 5], "b": [4, 1], "color": "#ec4899"}]}}, {"name": "Faille 7", "par": 10, "light": {"start": [0, 0], "door": [3, 0], "walls": [[3, 3], [2, 3], [1, 1], [4, 1], [2, 5], [5, 3]], "portals": [{"a": [3, 5], "b": [0, 2], "color": "#a855f7"}]}, "shadow": {"start": [3, 5], "door": [0, 2], "walls": [[1, 3], [1, 0], [0, 5], [3, 2], [0, 1], [2, 3]], "portals": [{"a": [0, 0], "b": [3, 0], "color": "#ec4899"}]}}, {"name": "Faille 8", "par": 8, "light": {"start": [3, 4], "door": [1, 0], "walls": [[4, 0], [4, 4], [2, 0], [5, 5], [1, 3], [2, 3], [4, 1], [5, 4]], "portals": [{"a": [1, 4], "b": [3, 1], "color": "#a855f7"}]}, "shadow": {"start": [1, 4], "door": [3, 1], "walls": [[5, 0], [4, 1], [0, 3], [2, 0], [4, 5], [3, 2], [5, 3]], "portals": [{"a": [3, 4], "b": [1, 0], "color": "#ec4899"}]}}, {"name": "Faille 9", "par": 10, "light": {"start": [1, 2], "door": [4, 4], "walls": [[2, 4], [5, 0], [4, 3], [1, 1], [2, 3], [0, 4], [3, 0]], "portals": [{"a": [4, 2], "b": [0, 5], "color": "#a855f7"}]}, "shadow": {"start": [4, 2], "door": [0, 5], "walls": [[2, 3], [1, 5], [4, 3], [1, 3], [2, 2], [5, 4]], "portals": [{"a": [1, 2], "b": [4, 4], "color": "#ec4899"}]}}, {"name": "Faille 10", "par": 11, "light": {"start": [5, 2], "door": [0, 3], "walls": [[4, 5], [0, 4], [1, 5], [1, 4], [5, 1], [2, 3], [0, 0]], "portals": [{"a": [1, 0], "b": [2, 4], "color": "#a855f7"}]}, "shadow": {"start": [1, 0], "door": [2, 4], "walls": [[2, 0], [3, 5], [0, 4], [4, 4], [3, 1]], "portals": [{"a": [5, 2], "b": [0, 3], "color": "#ec4899"}]}}, {"name": "Abîme 1", "par": 9, "light": {"start": [3, 4], "door": [1, 5], "walls": [[4, 4], [2, 4], [3, 1], [3, 2], [1, 1], [2, 2], [4, 1]], "portals": [{"a": [0, 2], "b": [4, 0], "color": "#a855f7"}]}, "shadow": {"start": [0, 2], "door": [4, 0], "walls": [[3, 0], [1, 1], [2, 3], [3, 1], [1, 0], [3, 2]], "portals": [{"a": [3, 4], "b": [1, 5], "color": "#ec4899"}]}}, {"name": "Abîme 2", "par": 9, "light": {"start": [5, 1], "door": [3, 2], "walls": [[0, 2], [1, 0], [5, 0], [4, 5], [5, 2], [0, 1]], "portals": [{"a": [3, 3], "b": [0, 0], "color": "#a855f7"}]}, "shadow": {"start": [3, 3], "door": [0, 0], "walls": [[2, 0], [1, 0], [3, 4], [2, 1], [3, 0], [5, 3]], "portals": [{"a": [5, 1], "b": [3, 2], "color": "#ec4899"}]}}, {"name": "Abîme 3", "par": 9, "light": {"start": [0, 4], "door": [2, 3], "walls": [[4, 5], [2, 2], [2, 1], [4, 3], [5, 3], [3, 1], [5, 2]], "portals": [{"a": [0, 1], "b": [3, 3], "color": "#a855f7"}]}, "shadow": {"start": [0, 1], "door": [3, 3], "walls": [[4, 2], [3, 0], [1, 3], [0, 3], [1, 1], [1, 0], [2, 0], [2, 5]], "portals": [{"a": [0, 4], "b": [2, 3], "color": "#ec4899"}]}}, {"name": "Abîme 4", "par": 10, "light": {"start": [1, 1], "door": [2, 5], "walls": [[5, 4], [0, 5], [0, 1], [1, 5], [4, 3], [2, 4], [1, 2], [3, 4], [1, 4]], "portals": [{"a": [4, 2], "b": [4, 5], "color": "#a855f7"}]}, "shadow": {"start": [4, 2], "door": [4, 5], "walls": [[2, 2], [2, 3], [0, 5], [1, 3], [3, 5], [3, 4], [2, 1], [2, 0], [5, 3]], "portals": [{"a": [1, 1], "b": [2, 5], "color": "#ec4899"}]}}, {"name": "Abîme 5", "par": 12, "light": {"start": [0, 0], "door": [5, 2], "walls": [[2, 0], [4, 1], [0, 1], [1, 4], [5, 4], [0, 4], [4, 5], [5, 5]], "portals": [{"a": [4, 4], "b": [5, 0], "color": "#a855f7"}]}, "shadow": {"start": [4, 4], "door": [5, 0], "walls": [[2, 4], [5, 4], [1, 3], [2, 2], [1, 2], [5, 3], [2, 1], [3, 2], [3, 1]], "portals": [{"a": [0, 0], "b": [5, 2], "color": "#ec4899"}]}}, {"name": "Abîme 6", "par": 11, "light": {"start": [5, 4], "door": [3, 5], "walls": [[5, 2], [4, 3], [1, 1], [3, 1], [4, 2], [0, 5]], "portals": [{"a": [0, 0], "b": [0, 3], "color": "#a855f7"}]}, "shadow": {"start": [0, 0], "door": [0, 3], "walls": [[0, 1], [0, 2], [5, 5], [4, 2], [1, 3], [1, 5], [4, 1]], "portals": [{"a": [5, 4], "b": [3, 5], "color": "#ec4899"}]}}, {"name": "Abîme 7", "par": 9, "light": {"start": [2, 2], "door": [2, 5], "walls": [[2, 3], [3, 1], [0, 5], [1, 1], [2, 0], [1, 0], [1, 2], [3, 3]], "portals": [{"a": [4, 1], "b": [0, 4], "color": "#a855f7"}]}, "shadow": {"start": [4, 1], "door": [0, 4], "walls": [[3, 2], [5, 3], [0, 2], [0, 1], [1, 4], [3, 1]], "portals": [{"a": [2, 2], "b": [2, 5], "color": "#ec4899"}]}}, {"name": "Abîme 8", "par": 9, "light": {"start": [4, 4], "door": [4, 1], "walls": [[2, 0], [1, 1], [3, 5], [4, 0], [4, 3], [0, 0], [5, 5]], "portals": [{"a": [5, 1], "b": [1, 4], "color": "#a855f7"}]}, "shadow": {"start": [5, 1], "door": [1, 4], "walls": [[5, 3], [3, 0], [0, 4], [5, 0], [3, 4], [3, 1], [2, 3]], "portals": [{"a": [4, 4], "b": [4, 1], "color": "#ec4899"}]}}, {"name": "Abîme 9", "par": 11, "light": {"start": [5, 0], "door": [4, 4], "walls": [[4, 1], [1, 0], [3, 3], [0, 2], [5, 4], [2, 1], [1, 1], [2, 5]], "portals": [{"a": [2, 3], "b": [0, 5], "color": "#a855f7"}]}, "shadow": {"start": [2, 3], "door": [0, 5], "walls": [[0, 1], [2, 4], [0, 3], [1, 3], [3, 2], [0, 0]], "portals": [{"a": [5, 0], "b": [4, 4], "color": "#ec4899"}]}}, {"name": "Abîme 10", "par": 10, "light": {"start": [2, 1], "door": [5, 0], "walls": [[4, 3], [0, 3], [3, 4], [5, 5], [4, 2], [4, 5], [5, 4]], "portals": [{"a": [1, 5], "b": [4, 4], "color": "#a855f7"}]}, "shadow": {"start": [1, 5], "door": [4, 4], "walls": [[3, 1], [1, 3], [5, 3], [3, 0], [1, 0], [2, 0], [4, 5], [5, 2]], "portals": [{"a": [2, 1], "b": [5, 0], "color": "#ec4899"}]}}, {"name": "Éclipse 1", "par": 11, "light": {"start": [3, 5], "door": [4, 1], "walls": [[0, 4], [5, 1], [3, 3], [4, 3], [2, 1], [1, 1]], "portals": [{"a": [0, 1], "b": [2, 2], "color": "#a855f7"}]}, "shadow": {"start": [0, 1], "door": [2, 2], "walls": [[0, 0], [3, 4], [1, 4], [1, 3], [2, 1], [5, 3], [2, 5], [4, 4], [5, 1]], "portals": [{"a": [3, 5], "b": [4, 1], "color": "#ec4899"}]}}, {"name": "Éclipse 2", "par": 12, "light": {"start": [0, 3], "door": [4, 1], "walls": [[0, 1], [5, 0], [1, 4], [3, 3], [1, 2], [3, 1], [0, 5], [4, 2], [4, 0], [3, 5]], "portals": [{"a": [1, 0], "b": [0, 2], "color": "#a855f7"}]}, "shadow": {"start": [1, 0], "door": [0, 2], "walls": [[1, 1], [4, 5], [4, 0], [5, 4], [0, 5], [1, 3], [3, 5], [5, 1], [3, 3], [5, 2]], "portals": [{"a": [0, 3], "b": [4, 1], "color": "#ec4899"}]}}, {"name": "Éclipse 3", "par": 11, "light": {"start": [5, 0], "door": [5, 4], "walls": [[1, 3], [2, 2], [5, 2], [4, 2], [2, 0], [5, 1], [1, 5], [1, 4]], "portals": [{"a": [2, 3], "b": [0, 4], "color": "#a855f7"}]}, "shadow": {"start": [2, 3], "door": [0, 4], "walls": [[4, 5], [3, 5], [0, 1], [3, 2], [0, 3], [1, 2], [4, 1]], "portals": [{"a": [5, 0], "b": [5, 4], "color": "#ec4899"}]}}, {"name": "Éclipse 4", "par": 12, "light": {"start": [0, 5], "door": [3, 4], "walls": [[4, 0], [0, 3], [5, 0], [4, 5], [3, 2], [2, 3], [3, 3], [1, 0], [4, 1]], "portals": [{"a": [0, 4], "b": [2, 1], "color": "#a855f7"}]}, "shadow": {"start": [0, 4], "door": [2, 1], "walls": [[0, 3], [1, 3], [3, 2], [5, 4], [2, 2], [4, 2], [4, 1]], "portals": [{"a": [0, 5], "b": [3, 4], "color": "#ec4899"}]}}, {"name": "Éclipse 5", "par": 13, "light": {"start": [3, 3], "door": [1, 4], "walls": [[2, 0], [2, 1], [3, 4], [1, 5], [0, 4], [1, 3]], "portals": [{"a": [5, 4], "b": [0, 5], "color": "#a855f7"}]}, "shadow": {"start": [5, 4], "door": [0, 5], "walls": [[4, 1], [2, 2], [1, 2], [4, 2], [3, 0], [5, 5]], "portals": [{"a": [3, 3], "b": [1, 4], "color": "#ec4899"}]}}, {"name": "Éclipse 6", "par": 10, "light": {"start": [2, 3], "door": [3, 0], "walls": [[4, 4], [1, 4], [3, 1], [4, 3], [5, 2], [3, 2], [4, 5], [5, 4]], "portals": [{"a": [3, 5], "b": [1, 3], "color": "#a855f7"}]}, "shadow": {"start": [3, 5], "door": [1, 3], "walls": [[2, 1], [1, 2], [4, 3], [0, 5], [4, 5], [1, 5]], "portals": [{"a": [2, 3], "b": [3, 0], "color": "#ec4899"}]}}, {"name": "Éclipse 7", "par": 10, "light": {"start": [0, 0], "door": [2, 3], "walls": [[4, 5], [1, 2], [2, 1], [4, 1], [3, 2], [3, 5], [3, 0]], "portals": [{"a": [5, 3], "b": [3, 4], "color": "#a855f7"}]}, "shadow": {"start": [5, 3], "door": [3, 4], "walls": [[1, 4], [4, 5], [3, 5], [4, 4], [1, 3], [4, 1]], "portals": [{"a": [0, 0], "b": [2, 3], "color": "#ec4899"}]}}, {"name": "Éclipse 8", "par": 12, "light": {"start": [3, 5], "door": [1, 2], "walls": [[5, 4], [0, 0], [0, 3], [1, 1], [5, 5], [3, 4], [3, 2]], "portals": [{"a": [0, 4], "b": [4, 0], "color": "#a855f7"}]}, "shadow": {"start": [0, 4], "door": [4, 0], "walls": [[5, 5], [1, 0], [2, 5], [1, 4], [2, 2], [4, 1], [2, 4], [2, 3]], "portals": [{"a": [3, 5], "b": [1, 2], "color": "#ec4899"}]}}, {"name": "Éclipse 9", "par": 11, "light": {"start": [5, 2], "door": [0, 1], "walls": [[1, 5], [5, 4], [5, 3], [0, 5], [2, 2], [2, 1], [3, 1], [1, 3]], "portals": [{"a": [2, 3], "b": [4, 1], "color": "#a855f7"}]}, "shadow": {"start": [2, 3], "door": [4, 1], "walls": [[5, 0], [5, 3], [3, 5], [0, 0], [1, 4], [5, 5], [1, 5], [3, 2], [0, 4]], "portals": [{"a": [5, 2], "b": [0, 1], "color": "#ec4899"}]}}, {"name": "Éclipse 10", "par": 12, "light": {"start": [3, 0], "door": [5, 5], "walls": [[0, 5], [2, 2], [2, 1], [2, 0], [5, 0], [4, 5]], "portals": [{"a": [5, 4], "b": [0, 2], "color": "#a855f7"}]}, "shadow": {"start": [5, 4], "door": [0, 2], "walls": [[0, 3], [1, 1], [5, 3], [3, 1], [1, 5], [4, 3], [2, 5], [0, 4]], "portals": [{"a": [3, 0], "b": [5, 5], "color": "#ec4899"}]}}, {"name": "Susanoo 1", "par": 12, "light": {"start": [5, 1], "door": [0, 2], "walls": [[2, 1], [0, 5], [4, 4], [0, 1], [0, 4], [5, 3], [3, 0], [1, 0], [2, 0], [3, 1]], "portals": [{"a": [2, 4], "b": [4, 0], "color": "#a855f7"}]}, "shadow": {"start": [2, 4], "door": [4, 0], "walls": [[4, 2], [1, 2], [2, 1], [5, 5], [3, 4], [5, 3], [1, 4]], "portals": [{"a": [5, 1], "b": [0, 2], "color": "#ec4899"}]}}, {"name": "Susanoo 2", "par": 11, "light": {"start": [1, 2], "door": [3, 5], "walls": [[2, 0], [4, 4], [4, 0], [2, 2], [1, 5], [3, 1], [4, 2]], "portals": [{"a": [3, 3], "b": [5, 2], "color": "#a855f7"}]}, "shadow": {"start": [3, 3], "door": [5, 2], "walls": [[4, 1], [5, 4], [2, 5], [1, 3], [3, 4], [4, 5], [2, 0], [0, 2]], "portals": [{"a": [1, 2], "b": [3, 5], "color": "#ec4899"}]}}, {"name": "Susanoo 3", "par": 12, "light": {"start": [4, 3], "door": [3, 0], "walls": [[0, 1], [2, 0], [4, 5], [1, 5], [3, 4], [5, 1], [3, 1]], "portals": [{"a": [0, 5], "b": [4, 2], "color": "#a855f7"}]}, "shadow": {"start": [0, 5], "door": [4, 2], "walls": [[2, 1], [3, 5], [0, 4], [1, 0], [4, 1], [3, 4], [2, 3], [1, 1], [2, 0]], "portals": [{"a": [4, 3], "b": [3, 0], "color": "#ec4899"}]}}, {"name": "Susanoo 4", "par": 11, "light": {"start": [2, 4], "door": [4, 5], "walls": [[1, 0], [3, 1], [0, 0], [5, 5], [3, 3], [3, 0], [2, 5]], "portals": [{"a": [4, 3], "b": [0, 3], "color": "#a855f7"}]}, "shadow": {"start": [4, 3], "door": [0, 3], "walls": [[2, 1], [5, 4], [1, 5], [4, 4], [3, 0], [2, 3], [1, 4], [0, 5]], "portals": [{"a": [2, 4], "b": [4, 5], "color": "#ec4899"}]}}, {"name": "Susanoo 5", "par": 11, "light": {"start": [4, 3], "door": [5, 0], "walls": [[1, 0], [4, 1], [1, 5], [3, 4], [0, 3], [0, 4], [2, 5], [5, 5], [0, 1], [3, 3]], "portals": [{"a": [0, 5], "b": [2, 2], "color": "#a855f7"}]}, "shadow": {"start": [0, 5], "door": [2, 2], "walls": [[0, 4], [4, 2], [1, 1], [3, 1], [5, 1], [4, 1], [2, 4]], "portals": [{"a": [4, 3], "b": [5, 0], "color": "#ec4899"}]}}, {"name": "Susanoo 6", "par": 15, "light": {"start": [4, 4], "door": [2, 0], "walls": [[0, 5], [5, 0], [3, 1], [1, 0], [4, 3], [2, 5], [2, 4], [1, 4], [0, 4], [4, 2], [1, 2]], "portals": [{"a": [4, 0], "b": [1, 3], "color": "#a855f7"}]}, "shadow": {"start": [4, 0], "door": [1, 3], "walls": [[2, 2], [5, 4], [3, 3], [1, 2], [2, 3], [1, 5], [4, 3], [0, 3], [1, 0], [5, 2]], "portals": [{"a": [4, 4], "b": [2, 0], "color": "#ec4899"}]}}, {"name": "Susanoo 7", "par": 17, "light": {"start": [3, 0], "door": [3, 5], "walls": [[3, 1], [5, 3], [4, 4], [2, 2], [2, 0], [0, 4], [2, 3]], "portals": [{"a": [0, 3], "b": [5, 2], "color": "#a855f7"}]}, "shadow": {"start": [0, 3], "door": [5, 2], "walls": [[0, 4], [3, 4], [2, 1], [5, 3], [0, 2], [4, 3], [2, 2], [5, 5], [3, 3]], "portals": [{"a": [3, 0], "b": [3, 5], "color": "#ec4899"}]}}, {"name": "Susanoo 8", "par": 18, "light": {"start": [5, 0], "door": [0, 3], "walls": [[5, 2], [2, 5], [3, 3], [2, 1], [4, 2], [1, 5], [0, 4]], "portals": [{"a": [0, 5], "b": [5, 5], "color": "#a855f7"}]}, "shadow": {"start": [0, 5], "door": [5, 5], "walls": [[4, 4], [4, 5], [4, 2], [0, 1], [1, 4], [4, 3], [3, 0]], "portals": [{"a": [5, 0], "b": [0, 3], "color": "#ec4899"}]}}, {"name": "Susanoo 9", "par": 12, "light": {"start": [4, 2], "door": [5, 0], "walls": [[2, 3], [4, 0], [3, 2], [2, 4], [1, 1], [4, 3], [2, 0], [4, 1], [5, 5], [0, 5], [3, 0]], "portals": [{"a": [3, 4], "b": [1, 2], "color": "#a855f7"}]}, "shadow": {"start": [3, 4], "door": [1, 2], "walls": [[4, 0], [2, 5], [5, 5], [4, 1], [4, 3], [2, 3], [4, 5], [3, 0], [2, 2], [3, 2]], "portals": [{"a": [4, 2], "b": [5, 0], "color": "#ec4899"}]}}, {"name": "Susanoo 10", "par": 14, "light": {"start": [5, 2], "door": [1, 5], "walls": [[0, 2], [4, 0], [0, 5], [4, 1], [1, 3], [4, 2], [3, 3], [5, 1], [2, 5], [1, 1]], "portals": [{"a": [4, 5], "b": [1, 2], "color": "#a855f7"}]}, "shadow": {"start": [4, 5], "door": [1, 2], "walls": [[4, 3], [1, 3], [2, 0], [4, 4], [3, 5], [0, 5], [5, 0], [2, 3], [2, 5], [0, 3]], "portals": [{"a": [5, 2], "b": [1, 5], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 1", "par": 13, "light": {"start": [0, 0], "door": [0, 4], "walls": [[3, 4], [2, 4], [0, 1], [5, 1], [5, 2], [0, 2], [1, 1], [3, 0], [4, 4]], "portals": [{"a": [5, 4], "b": [1, 2], "color": "#a855f7"}]}, "shadow": {"start": [5, 4], "door": [1, 2], "walls": [[4, 4], [2, 5], [3, 1], [4, 5], [1, 0], [2, 1], [4, 1], [3, 4], [1, 4]], "portals": [{"a": [0, 0], "b": [0, 4], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 2", "par": 16, "light": {"start": [5, 0], "door": [3, 4], "walls": [[0, 2], [4, 3], [5, 4], [0, 4], [5, 2], [3, 2], [1, 2], [0, 0]], "portals": [{"a": [4, 0], "b": [5, 3], "color": "#a855f7"}]}, "shadow": {"start": [4, 0], "door": [5, 3], "walls": [[4, 4], [5, 2], [5, 5], [0, 2], [2, 5], [2, 0], [3, 3], [0, 3], [4, 1], [0, 0], [0, 1]], "portals": [{"a": [5, 0], "b": [3, 4], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 3", "par": 13, "light": {"start": [3, 5], "door": [4, 1], "walls": [[4, 5], [1, 5], [2, 3], [5, 3], [2, 5], [1, 4], [0, 4], [2, 2]], "portals": [{"a": [1, 1], "b": [5, 4], "color": "#a855f7"}]}, "shadow": {"start": [1, 1], "door": [5, 4], "walls": [[1, 4], [4, 3], [3, 1], [2, 5], [2, 1], [5, 2], [2, 2], [4, 2]], "portals": [{"a": [3, 5], "b": [4, 1], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 4", "par": 12, "light": {"start": [0, 4], "door": [3, 4], "walls": [[4, 3], [2, 2], [0, 0], [2, 0], [2, 5], [5, 1], [4, 2], [1, 4], [4, 1], [1, 0], [5, 5], [4, 5]], "portals": [{"a": [3, 5], "b": [4, 0], "color": "#a855f7"}]}, "shadow": {"start": [3, 5], "door": [4, 0], "walls": [[1, 0], [4, 2], [5, 4], [3, 1], [0, 3], [5, 5], [1, 4], [5, 1]], "portals": [{"a": [0, 4], "b": [3, 4], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 5", "par": 14, "light": {"start": [5, 5], "door": [2, 1], "walls": [[1, 2], [4, 2], [2, 5], [0, 0], [2, 2], [4, 5], [4, 1], [1, 0], [3, 2], [5, 2]], "portals": [{"a": [0, 5], "b": [5, 4], "color": "#a855f7"}]}, "shadow": {"start": [0, 5], "door": [5, 4], "walls": [[5, 0], [1, 5], [5, 2], [1, 0], [0, 2], [1, 1], [3, 2], [4, 4], [1, 4]], "portals": [{"a": [5, 5], "b": [2, 1], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 6", "par": 12, "light": {"start": [4, 0], "door": [2, 5], "walls": [[0, 0], [0, 4], [5, 0], [3, 3], [4, 4], [4, 1], [0, 5], [1, 4], [1, 0]], "portals": [{"a": [3, 5], "b": [4, 3], "color": "#a855f7"}]}, "shadow": {"start": [3, 5], "door": [4, 3], "walls": [[1, 0], [1, 5], [5, 4], [4, 4], [2, 2], [2, 0], [2, 1], [3, 4], [3, 1], [2, 4]], "portals": [{"a": [4, 0], "b": [2, 5], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 7", "par": 13, "light": {"start": [3, 0], "door": [5, 5], "walls": [[3, 4], [3, 2], [0, 1], [0, 0], [4, 3], [1, 3], [4, 0], [5, 2]], "portals": [{"a": [3, 5], "b": [5, 4], "color": "#a855f7"}]}, "shadow": {"start": [3, 5], "door": [5, 4], "walls": [[1, 0], [4, 0], [1, 1], [0, 5], [1, 5], [4, 1], [5, 0], [3, 2], [3, 3], [2, 5], [3, 4], [1, 4]], "portals": [{"a": [3, 0], "b": [5, 5], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 8", "par": 14, "light": {"start": [0, 1], "door": [2, 5], "walls": [[1, 1], [3, 4], [0, 2], [4, 1], [2, 4], [4, 0], [0, 5]], "portals": [{"a": [0, 3], "b": [5, 3], "color": "#a855f7"}]}, "shadow": {"start": [0, 3], "door": [5, 3], "walls": [[4, 5], [2, 4], [5, 1], [3, 2], [5, 4], [5, 2], [5, 5], [1, 2], [3, 5], [1, 1]], "portals": [{"a": [0, 1], "b": [2, 5], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 9", "par": 12, "light": {"start": [1, 4], "door": [0, 2], "walls": [[3, 3], [3, 2], [5, 4], [3, 4], [1, 3], [2, 5], [2, 4], [3, 5], [0, 0], [0, 4], [2, 0]], "portals": [{"a": [2, 3], "b": [0, 5], "color": "#a855f7"}]}, "shadow": {"start": [2, 3], "door": [0, 5], "walls": [[5, 1], [5, 2], [2, 5], [5, 3], [2, 0], [4, 5], [1, 0], [5, 4], [4, 0], [0, 1], [3, 0]], "portals": [{"a": [1, 4], "b": [0, 2], "color": "#ec4899"}]}}, {"name": "Tsukuyomi 10", "par": 14, "light": {"start": [1, 0], "door": [5, 5], "walls": [[1, 3], [2, 1], [5, 0], [4, 3], [3, 3], [2, 5], [0, 1], [2, 3], [4, 1], [3, 0]], "portals": [{"a": [5, 2], "b": [0, 3], "color": "#a855f7"}]}, "shadow": {"start": [5, 2], "door": [0, 3], "walls": [[5, 1], [0, 2], [0, 1], [0, 0], [2, 4], [0, 4], [3, 1], [4, 1], [4, 2], [3, 0], [3, 2]], "portals": [{"a": [1, 0], "b": [5, 5], "color": "#ec4899"}]}}, {"name": "Limbo 1", "par": 13, "light": {"start": [5, 4], "door": [5, 0], "walls": [[4, 3], [2, 2], [1, 2], [1, 4], [3, 4], [0, 2], [2, 4], [1, 5], [0, 1], [0, 4], [4, 4]], "portals": [{"a": [5, 3], "b": [2, 5], "color": "#a855f7"}]}, "shadow": {"start": [5, 3], "door": [2, 5], "walls": [[2, 1], [0, 2], [3, 4], [0, 3], [2, 3], [5, 2], [1, 1], [3, 3], [3, 5]], "portals": [{"a": [5, 4], "b": [5, 0], "color": "#ec4899"}]}}, {"name": "Limbo 2", "par": 13, "light": {"start": [0, 3], "door": [5, 2], "walls": [[0, 5], [1, 0], [1, 5], [4, 2], [1, 3], [0, 0], [2, 2], [2, 0], [2, 1], [5, 0], [5, 4], [4, 1]], "portals": [{"a": [2, 4], "b": [3, 0], "color": "#a855f7"}]}, "shadow": {"start": [2, 4], "door": [3, 0], "walls": [[1, 2], [1, 0], [4, 3], [4, 4], [3, 5], [2, 3], [1, 1], [0, 0], [4, 2]], "portals": [{"a": [0, 3], "b": [5, 2], "color": "#ec4899"}]}}, {"name": "Limbo 3", "par": 13, "light": {"start": [0, 2], "door": [2, 3], "walls": [[2, 5], [0, 1], [3, 0], [2, 2], [0, 3], [4, 0], [4, 2], [4, 5], [3, 4], [3, 3]], "portals": [{"a": [2, 1], "b": [5, 3], "color": "#a855f7"}]}, "shadow": {"start": [2, 1], "door": [5, 3], "walls": [[1, 1], [5, 1], [1, 2], [0, 1], [3, 3], [4, 2], [2, 0], [3, 2], [3, 1]], "portals": [{"a": [0, 2], "b": [2, 3], "color": "#ec4899"}]}}, {"name": "Limbo 4", "par": 15, "light": {"start": [2, 4], "door": [0, 0], "walls": [[4, 2], [1, 0], [3, 3], [5, 2], [0, 2], [2, 1], [3, 2], [5, 0], [0, 4], [2, 0], [3, 4], [3, 1]], "portals": [{"a": [1, 3], "b": [4, 1], "color": "#a855f7"}]}, "shadow": {"start": [1, 3], "door": [4, 1], "walls": [[0, 4], [3, 3], [1, 5], [2, 2], [4, 0], [2, 1], [3, 1], [2, 0], [2, 5], [3, 2]], "portals": [{"a": [2, 4], "b": [0, 0], "color": "#ec4899"}]}}, {"name": "Limbo 5", "par": 14, "light": {"start": [0, 0], "door": [1, 5], "walls": [[3, 1], [4, 3], [1, 0], [5, 4], [2, 0], [3, 5], [3, 4], [1, 3], [5, 1], [1, 1]], "portals": [{"a": [1, 4], "b": [5, 5], "color": "#a855f7"}]}, "shadow": {"start": [1, 4], "door": [5, 5], "walls": [[2, 2], [3, 0], [4, 4], [5, 1], [0, 5], [0, 1], [1, 1], [4, 3]], "portals": [{"a": [0, 0], "b": [1, 5], "color": "#ec4899"}]}}, {"name": "Limbo 6", "par": 14, "light": {"start": [4, 5], "door": [0, 4], "walls": [[5, 3], [5, 2], [2, 1], [2, 4], [0, 0], [0, 2], [3, 2], [5, 1], [5, 4], [4, 4], [2, 0], [3, 1], [1, 3]], "portals": [{"a": [3, 0], "b": [5, 5], "color": "#a855f7"}]}, "shadow": {"start": [3, 0], "door": [5, 5], "walls": [[1, 2], [2, 4], [3, 1], [3, 3], [5, 1], [0, 5], [2, 3], [0, 0], [4, 4], [4, 2], [5, 4], [4, 3], [5, 3]], "portals": [{"a": [4, 5], "b": [0, 4], "color": "#ec4899"}]}}, {"name": "Limbo 7", "par": 13, "light": {"start": [4, 0], "door": [1, 5], "walls": [[3, 3], [0, 2], [0, 0], [2, 3], [2, 0], [5, 5], [4, 5], [3, 2], [0, 5], [3, 4]], "portals": [{"a": [1, 1], "b": [5, 3], "color": "#a855f7"}]}, "shadow": {"start": [1, 1], "door": [5, 3], "walls": [[4, 1], [3, 2], [5, 0], [0, 5], [3, 3], [0, 1], [3, 1], [2, 3], [2, 4], [2, 2], [0, 4], [4, 3]], "portals": [{"a": [4, 0], "b": [1, 5], "color": "#ec4899"}]}}, {"name": "Limbo 8", "par": 13, "light": {"start": [2, 4], "door": [1, 2], "walls": [[1, 3], [3, 0], [4, 1], [0, 5], [0, 3], [5, 1], [2, 2], [1, 4], [2, 3], [3, 4]], "portals": [{"a": [5, 2], "b": [2, 5], "color": "#a855f7"}]}, "shadow": {"start": [5, 2], "door": [2, 5], "walls": [[1, 5], [3, 3], [5, 4], [0, 1], [2, 3], [4, 2], [3, 4], [2, 2]], "portals": [{"a": [2, 4], "b": [1, 2], "color": "#ec4899"}]}}, {"name": "Limbo 9", "par": 15, "light": {"start": [1, 1], "door": [3, 5], "walls": [[4, 1], [2, 1], [1, 2], [4, 2], [5, 0], [0, 5], [4, 4], [2, 3], [4, 3], [2, 0], [3, 4], [4, 5]], "portals": [{"a": [2, 5], "b": [4, 0], "color": "#a855f7"}]}, "shadow": {"start": [2, 5], "door": [4, 0], "walls": [[1, 4], [0, 5], [3, 3], [4, 3], [4, 1], [3, 1], [3, 2], [2, 0], [2, 4], [0, 4], [1, 2], [4, 4], [0, 2]], "portals": [{"a": [1, 1], "b": [3, 5], "color": "#ec4899"}]}}, {"name": "Limbo 10", "par": 13, "light": {"start": [5, 3], "door": [3, 5], "walls": [[4, 5], [5, 4], [0, 3], [2, 2], [4, 2], [2, 4], [1, 5], [5, 1]], "portals": [{"a": [0, 1], "b": [0, 5], "color": "#a855f7"}]}, "shadow": {"start": [0, 1], "door": [0, 5], "walls": [[2, 5], [2, 2], [4, 4], [3, 3], [2, 1], [2, 0], [4, 0], [0, 0], [5, 0], [3, 0], [1, 3]], "portals": [{"a": [5, 3], "b": [3, 5], "color": "#ec4899"}]}}, {"name": "Divin 1", "par": 17, "light": {"start": [3, 0], "door": [0, 5], "walls": [[4, 0], [2, 3], [3, 5], [0, 0], [4, 1], [0, 3], [2, 2], [4, 4], [5, 5], [1, 2], [1, 0], [2, 0], [2, 1]], "portals": [{"a": [3, 1], "b": [0, 1], "color": "#a855f7"}]}, "shadow": {"start": [3, 1], "door": [0, 1], "walls": [[4, 2], [0, 3], [3, 4], [5, 1], [2, 4], [4, 1], [5, 5], [4, 4], [1, 3], [1, 2]], "portals": [{"a": [3, 0], "b": [0, 5], "color": "#ec4899"}]}}, {"name": "Divin 2", "par": 15, "light": {"start": [2, 4], "door": [5, 2], "walls": [[0, 2], [0, 4], [2, 5], [0, 0], [5, 4], [3, 4], [4, 2], [2, 2], [2, 1], [4, 4], [3, 1], [4, 0]], "portals": [{"a": [2, 0], "b": [1, 2], "color": "#a855f7"}]}, "shadow": {"start": [2, 0], "door": [1, 2], "walls": [[4, 0], [2, 3], [5, 1], [5, 5], [5, 3], [0, 3], [2, 1], [4, 2], [1, 0], [0, 1], [2, 2]], "portals": [{"a": [2, 4], "b": [5, 2], "color": "#ec4899"}]}}, {"name": "Divin 3", "par": 18, "light": {"start": [0, 0], "door": [5, 1], "walls": [[1, 4], [0, 3], [2, 5], [0, 1], [3, 3], [2, 0], [5, 2], [3, 0], [1, 5], [4, 4]], "portals": [{"a": [0, 4], "b": [4, 3], "color": "#a855f7"}]}, "shadow": {"start": [0, 4], "door": [4, 3], "walls": [[1, 0], [0, 5], [3, 2], [2, 3], [0, 1], [1, 4], [1, 3], [2, 0], [4, 5]], "portals": [{"a": [0, 0], "b": [5, 1], "color": "#ec4899"}]}}, {"name": "Divin 4", "par": 21, "light": {"start": [1, 1], "door": [5, 5], "walls": [[0, 0], [2, 4], [3, 2], [4, 0], [4, 1], [4, 4], [2, 3], [1, 4], [3, 1], [1, 3], [2, 5], [1, 5], [3, 3], [3, 0]], "portals": [{"a": [5, 1], "b": [0, 5], "color": "#a855f7"}]}, "shadow": {"start": [5, 1], "door": [0, 5], "walls": [[4, 4], [5, 2], [5, 3], [3, 0], [3, 4], [1, 0], [0, 1], [2, 5], [1, 4], [1, 2], [2, 4], [3, 1], [0, 0]], "portals": [{"a": [1, 1], "b": [5, 5], "color": "#ec4899"}]}}, {"name": "Divin 5", "par": 14, "light": {"start": [0, 0], "door": [5, 2], "walls": [[5, 5], [4, 0], [4, 4], [2, 3], [4, 3], [1, 1], [1, 5], [3, 4], [3, 1]], "portals": [{"a": [5, 0], "b": [3, 2], "color": "#a855f7"}]}, "shadow": {"start": [5, 0], "door": [3, 2], "walls": [[2, 0], [0, 3], [5, 4], [4, 0], [4, 2], [2, 1], [3, 3], [1, 3], [3, 1], [3, 4]], "portals": [{"a": [0, 0], "b": [5, 2], "color": "#ec4899"}]}}, {"name": "Divin 6", "par": 14, "light": {"start": [0, 0], "door": [5, 5], "walls": [[2, 2], [5, 2], [0, 5], [5, 0], [3, 1], [3, 0], [5, 1], [4, 1]], "portals": [{"a": [1, 5], "b": [4, 5], "color": "#a855f7"}]}, "shadow": {"start": [1, 5], "door": [4, 5], "walls": [[0, 2], [5, 1], [3, 2], [2, 1], [1, 1], [5, 3], [5, 0], [2, 0], [1, 2], [4, 3], [0, 3]], "portals": [{"a": [0, 0], "b": [5, 5], "color": "#ec4899"}]}}, {"name": "Divin 7", "par": 14, "light": {"start": [0, 3], "door": [4, 0], "walls": [[1, 0], [2, 2], [3, 0], [2, 0], [3, 4], [0, 1], [4, 1], [0, 4], [2, 5], [3, 5], [1, 3], [4, 2], [2, 4], [1, 5]], "portals": [{"a": [4, 5], "b": [2, 3], "color": "#a855f7"}]}, "shadow": {"start": [4, 5], "door": [2, 3], "walls": [[0, 1], [5, 3], [1, 5], [1, 1], [5, 4], [3, 2], [0, 4], [1, 4], [4, 3], [3, 0]], "portals": [{"a": [0, 3], "b": [4, 0], "color": "#ec4899"}]}}, {"name": "Divin 8", "par": 15, "light": {"start": [4, 5], "door": [3, 3], "walls": [[1, 0], [0, 1], [2, 2], [5, 2], [1, 4], [2, 4], [1, 2], [3, 0], [0, 5], [4, 0], [4, 1], [3, 5]], "portals": [{"a": [2, 5], "b": [5, 1], "color": "#a855f7"}]}, "shadow": {"start": [2, 5], "door": [5, 1], "walls": [[2, 2], [4, 4], [3, 1], [0, 3], [0, 0], [2, 1], [5, 0], [0, 2], [3, 5], [2, 4], [3, 0], [2, 0], [3, 4]], "portals": [{"a": [4, 5], "b": [3, 3], "color": "#ec4899"}]}}, {"name": "Divin 9", "par": 14, "light": {"start": [4, 3], "door": [0, 0], "walls": [[2, 0], [1, 5], [4, 1], [5, 0], [4, 4], [3, 1], [1, 2], [0, 1]], "portals": [{"a": [2, 4], "b": [4, 2], "color": "#a855f7"}]}, "shadow": {"start": [2, 4], "door": [4, 2], "walls": [[5, 2], [5, 4], [5, 5], [0, 3], [3, 3], [4, 1], [4, 4], [2, 2]], "portals": [{"a": [4, 3], "b": [0, 0], "color": "#ec4899"}]}}, {"name": "Divin 10", "par": 17, "light": {"start": [1, 5], "door": [3, 1], "walls": [[1, 2], [3, 3], [2, 0], [4, 4], [3, 0], [0, 0], [3, 5], [2, 3], [5, 2], [4, 2], [2, 2], [3, 2]], "portals": [{"a": [4, 1], "b": [5, 4], "color": "#a855f7"}]}, "shadow": {"start": [4, 1], "door": [5, 4], "walls": [[0, 3], [3, 5], [3, 3], [4, 0], [4, 3], [5, 2], [5, 3], [2, 0], [4, 5], [3, 2], [2, 1], [5, 5], [4, 2]], "portals": [{"a": [1, 5], "b": [3, 1], "color": "#ec4899"}]}}];
+
+      const DIRS = {
+        up:    { dx: 0,  dy: -1, lightArrow: '↑', shadowArrow: '↓', label: 'Haut' },
+        down:  { dx: 0,  dy:  1, lightArrow: '↓', shadowArrow: '↑', label: 'Bas' },
+        left:  { dx: -1, dy:  0, lightArrow: '←', shadowArrow: '→', label: 'Gauche' },
+        right: { dx: 1,  dy:  0, lightArrow: '→', shadowArrow: '←', label: 'Droite' }
+      };
+
+      const GRID_SIZE = 6;
+      const STORAGE_KEY = 'shadow_aaa_save_v2';
+
+      // =========================================================================
+      // MODE GRAPHIQUE : 'eveil' (Pupilles + Aura Susanoo + Limbo) | 'classic'
+      // =========================================================================
+      let gfxMode = 'eveil';
+      let shockwaves = []; // Ondes de choc concentriques
+      let lightningBolts = []; // Éclairs ramifiés
+      let cellRipples = []; // Ondes sur les cases traversées
+      let camZoom = 1.0;
+      let camTargetZoom = 1.0;
+
+      function toggleGfxMode() {
+        gfxMode = gfxMode === 'eveil' ? 'classic' : 'eveil';
+        const btn = document.getElementById('btnGfxMode');
+        const label = document.getElementById('gfxLabel');
+        const dot = document.getElementById('gfxDot');
+        if (gfxMode === 'eveil') {
+          btn.classList.add('eveil-active');
+          label.textContent = 'Mode : Éveil';
+          dot.className = 'w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_8px_#c084fc]';
+        } else {
+          btn.classList.remove('eveil-active');
+          label.textContent = 'Mode : Classique';
+          dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        }
+      }
+
+      // =========================================================================
+      // MUSIQUE AMBIANTE GÉNÉRATIVE + SFX (DEUX MONDES)
+      // =========================================================================
+      let soundOn = true;
+      let audioCtx = null;
+      let masterGain = null;
+      let musicBus = null;
+      let sfxBus = null;
+      let musicTimer = null;
+      let musicStep = 0;
+
+      // Accords doux & relaxants (La mineur 7 / Fa maj7 / Do maj7 / Sol add9)
+      const CHORDS = [
+        [130.81, 164.81, 196.00, 246.94],
+        [110.00, 130.81, 164.81, 196.00],
+        [87.31, 130.81, 164.81, 220.00],
+        [98.00, 146.83, 196.00, 220.00]
+      ];
+      const PLUCK_SCALE = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25];
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = soundOn ? 0.9 : 0.0001;
+
+          const delay = audioCtx.createDelay(1.2);
+          delay.delayTime.value = 0.44;
+          const fb = audioCtx.createGain();
+          fb.gain.value = 0.34;
+          const wet = audioCtx.createGain();
+          wet.gain.value = 0.28;
+          delay.connect(fb); fb.connect(delay);
+          delay.connect(wet); wet.connect(masterGain);
+
+          musicBus = audioCtx.createGain();
+          musicBus.gain.value = 0.85;
+          musicBus.connect(masterGain);
+          musicBus.connect(delay);
+
+          sfxBus = audioCtx.createGain();
+          sfxBus.gain.value = 0.9;
+          sfxBus.connect(masterGain);
+
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        if (!musicTimer) startAmbientMusic();
+        return audioCtx;
+      }
+
+      function playChordPad(freqs) {
+        if (!audioCtx || !musicBus || !soundOn) return;
+        const now = audioCtx.currentTime;
+        freqs.forEach((f, idx) => {
+          const isLight = idx < 2;
+          const osc = audioCtx.createOscillator();
+          const filter = audioCtx.createBiquadFilter();
+          const gain = audioCtx.createGain();
+          osc.type = isLight ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(f, now);
+          osc.detune.setValueAtTime(isLight ? -3.5 : 4.5, now);
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(isLight ? 520 : 940, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(isLight ? 0.032 : 0.02, now + 1.1);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.9);
+          osc.connect(filter); filter.connect(gain); gain.connect(musicBus);
+          osc.start(now); osc.stop(now + 4.0);
+        });
+      }
+
+      function playPluck() {
+        if (!audioCtx || !musicBus || !soundOn) return;
+        const now = audioCtx.currentTime;
+        const freq = PLUCK_SCALE[Math.floor(Math.random() * PLUCK_SCALE.length)];
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.024, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
+        osc.connect(gain); gain.connect(musicBus);
+        osc.start(now); osc.stop(now + 1.5);
+      }
+
+      function startAmbientMusic() {
+        const tick = () => {
+          if (audioCtx && audioCtx.state === 'running' && soundOn) {
+            playChordPad(CHORDS[musicStep % CHORDS.length]);
+            playPluck();
+            setTimeout(() => playPluck(), 1900);
+            musicStep++;
+          }
+          musicTimer = setTimeout(tick, 4400);
+        };
+        tick();
+      }
+
+      function setSoundEnabled(enabled) {
+        soundOn = enabled;
+        document.getElementById('iconSoundOn').classList.toggle('hidden', !soundOn);
+        document.getElementById('iconSoundOff').classList.toggle('hidden', soundOn);
+        if (soundOn) {
+          const ctx = ensureAudio();
+          if (ctx && masterGain) masterGain.gain.setTargetAtTime(0.9, ctx.currentTime, 0.08);
+        } else if (audioCtx && masterGain) {
+          masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.06);
+        }
+      }
+
+      function playSfx(type) {
+        if (!soundOn) return;
+        const ctx = ensureAudio();
+        if (!ctx || !sfxBus) return;
+        const now = ctx.currentTime;
+        if (type === 'move') {
+          const osc = ctx.createOscillator(), g = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(520, now); osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
+          g.gain.setValueAtTime(0.06, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.connect(g); g.connect(sfxBus); osc.start(now); osc.stop(now + 0.15);
+        } else if (type === 'bump') {
+          const osc = ctx.createOscillator(), g = ctx.createGain();
+          osc.type = 'triangle'; osc.frequency.setValueAtTime(135, now); osc.frequency.exponentialRampToValueAtTime(62, now + 0.09);
+          g.gain.setValueAtTime(0.09, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+          osc.connect(g); g.connect(sfxBus); osc.start(now); osc.stop(now + 0.11);
+        } else if (type === 'portal') {
+          [587.33, 880, 1174.66].forEach((f, i) => {
+            const osc = ctx.createOscillator(), g = ctx.createGain(), t = now + i * 0.055;
+            osc.type = 'sine'; osc.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+            osc.connect(g); g.connect(sfxBus); osc.start(t); osc.stop(t + 0.26);
+          });
+        } else if (type === 'undo') {
+          const osc = ctx.createOscillator(), g = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(420, now); osc.frequency.exponentialRampToValueAtTime(260, now + 0.08);
+          g.gain.setValueAtTime(0.045, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.connect(g); g.connect(sfxBus); osc.start(now); osc.stop(now + 0.1);
+        } else if (type === 'win') {
+          [261.63, 329.63, 392.00, 523.25, 659.25].forEach((f, i) => {
+            const osc = ctx.createOscillator(), g = ctx.createGain(), t = now + i * 0.08;
+            osc.type = 'sine'; osc.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.075, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+            osc.connect(g); g.connect(sfxBus); osc.start(t); osc.stop(t + 0.88);
+          });
+        }
+      }
+
+      // =========================================================================
+      // SAUVEGARDE LOCALE
+      // =========================================================================
+      function loadSave() {
+        try {
+          const d = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          if (d && typeof d.unlocked === 'number') return d;
+        } catch (e) {}
+        return { unlocked: 1, records: {} };
+      }
+      function persistSave() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (e) {}
+      }
+      let save = loadSave();
+
+      // =========================================================================
+      // ÉTAT DU JEU & CANVAS
+      // =========================================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      let vw = window.innerWidth, vh = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      let layout = {
+        sideBySide: false, cell: 48, gap: 6, pad: 12,
+        lightBox: { x: 0, y: 0, size: 300 },
+        shadowBox: { x: 0, y: 0, size: 300 }
+      };
+
+      let screen = 'title', levelIdx = 0, moves = 0, elapsedMs = 0, timerActive = false, history = [], won = false;
+
+      const light = { gx: 0, gy: 0, vx: 0, vy: 0, sx: 1, sy: 1, bumpX: 0, bumpY: 0, bumpT: 0, trail: [], ghosts: [] };
+      const shadow = { gx: 0, gy: 0, vx: 0, vy: 0, sx: 1, sy: 1, bumpX: 0, bumpY: 0, bumpT: 0, trail: [], ghosts: [] };
+
+      let shakeMag = 0, particles = [], motes = [], clock = 0;
+
+      for (let i = 0; i < 42; i++) {
+        motes.push({
+          x: Math.random(), y: Math.random(), r: 0.8 + Math.random() * 2,
+          speed: 0.008 + Math.random() * 0.016, drift: (Math.random() - 0.5) * 0.008,
+          isGold: Math.random() > 0.5, alpha: 0.15 + Math.random() * 0.45
+        });
+      }
+
+      function computeLayout() {
+        vw = window.innerWidth; vh = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const isWide = vw >= 860 && vh >= 480;
+        layout.sideBySide = isWide;
+        const gap = isWide ? 6 : 5, pad = isWide ? 14 : 10;
+        const maxBoardSize = isWide
+          ? Math.min((vw - 120) / 2, vh - 190, 420)
+          : Math.min(vw - 36, (vh - 255) / 2, 320);
+
+        const cell = Math.max(26, Math.floor((maxBoardSize - pad * 2 - gap * (GRID_SIZE - 1)) / GRID_SIZE));
+        const size = cell * GRID_SIZE + gap * (GRID_SIZE - 1) + pad * 2;
+        layout.cell = cell; layout.gap = gap; layout.pad = pad;
+
+        if (isWide) {
+          const spacing = Math.min(72, Math.max(32, vw * 0.05));
+          const startX = (vw - (size * 2 + spacing)) / 2;
+          const startY = (vh - size) / 2 - 6;
+          layout.lightBox = { x: startX, y: startY, size };
+          layout.shadowBox = { x: startX + size + spacing, y: startY, size };
+        } else {
+          const spacing = 36;
+          const startX = (vw - size) / 2;
+          const startY = Math.max(76, (vh - (size * 2 + spacing)) / 2 - 22);
+          layout.lightBox = { x: startX, y: startY, size };
+          layout.shadowBox = { x: startX, y: startY + size + spacing, size };
+        }
+      }
+
+      function gridToPixel(box, gx, gy) {
+        return {
+          x: box.x + layout.pad + gx * (layout.cell + layout.gap) + layout.cell / 2,
+          y: box.y + layout.pad + gy * (layout.cell + layout.gap) + layout.cell / 2
+        };
+      }
+
+      function formatTime(ms) {
+        const totalSec = ms / 1000;
+        return `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(Math.floor(totalSec % 60)).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
+      }
+
+      function isWall(world, x, y) {
+        if (x < 0 || y < 0 || x >= GRID_SIZE || y >= GRID_SIZE) return true;
+        return world.walls.some(w => w[0] === x && w[1] === y);
+      }
+
+      function findPortalDest(world, x, y) {
+        for (const p of world.portals) {
+          if (p.a[0] === x && p.a[1] === y) return { dest: p.b, color: p.color };
+          if (p.b[0] === x && p.b[1] === y) return { dest: p.a, color: p.color };
+        }
+        return null;
+      }
+
+      function spawnBurst(x, y, color, count = 14, speed = 150) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2, spd = speed * (0.35 + Math.random() * 0.8);
+          particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: 1.8 + Math.random() * 3.2, color, life: 0.35 + Math.random() * 0.35, maxLife: 0.7 });
+        }
+      }
+
+      function spawnShockwave(x, y, color, maxR) {
+        shockwaves.push({ x, y, color, r: 8, maxR, alpha: 0.9 });
+      }
+
+      function loadLevel(idx) {
+        levelIdx = Math.max(0, Math.min(LEVELS.length - 1, idx));
+        const lvl = LEVELS[levelIdx];
+        moves = 0; elapsedMs = 0; timerActive = false; won = false; history = []; shockwaves = []; lightningBolts = []; cellRipples = []; camTargetZoom = 1.0;
+        light.gx = light.vx = lvl.light.start[0]; light.gy = light.vy = lvl.light.start[1]; light.trail = []; light.ghosts = []; light.bumpT = 0;
+        shadow.gx = shadow.vx = lvl.shadow.start[0]; shadow.gy = shadow.vy = lvl.shadow.start[1]; shadow.trail = []; shadow.ghosts = []; shadow.bumpT = 0;
+        updateHud(); renderHistory();
+      }
+
+      function updateHud() {
+        const lvl = LEVELS[levelIdx];
+        document.getElementById('hudLevelNum').textContent = levelIdx + 1;
+        document.getElementById('hudLevelName').textContent = `• ${lvl.name}`;
+        document.getElementById('hudMoves').textContent = moves;
+        document.getElementById('hudPar').textContent = lvl.par;
+        document.getElementById('hudTimer').textContent = formatTime(elapsedMs);
+        document.getElementById('btnUndo').disabled = history.length === 0 || won;
+      }
+
+      function renderHistory() {
+        const list = document.getElementById('historyList');
+        if (history.length === 0) {
+          list.innerHTML = '<div class="text-xs text-slate-500 italic text-center py-6">Aucun mouvement</div>';
+          return;
+        }
+        list.innerHTML = '';
+        history.forEach((h, i) => {
+          const d = DIRS[h.dir];
+          const btn = document.createElement('button');
+          btn.className = 'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 text-xs transition cursor-pointer';
+          btn.innerHTML = `<span class="text-slate-400 font-semibold tabular-nums">#${i + 1}</span><span class="text-slate-200 font-medium">${d.label}</span><span class="flex items-center gap-1 font-bold"><span class="text-[#fbbf24]">${d.lightArrow}</span><span class="text-[#22d3ee]">${d.shadowArrow}</span></span>`;
+          btn.addEventListener('click', () => rewindTo(i));
+          list.appendChild(btn);
+        });
+        list.scrollTop = list.scrollHeight;
+      }
+
+      function rewindTo(index) {
+        if (won || !history[index]) return;
+        const entry = history[index];
+        light.gx = entry.lPrev[0]; light.gy = entry.lPrev[1];
+        shadow.gx = entry.sPrev[0]; shadow.gy = entry.sPrev[1];
+        history = history.slice(0, index); moves = history.length;
+        playSfx('undo'); updateHud(); renderHistory();
+      }
+
+      function undo() {
+        if (won || history.length === 0) return;
+        const last = history.pop();
+        light.gx = last.lPrev[0]; light.gy = last.lPrev[1];
+        shadow.gx = last.sPrev[0]; shadow.gy = last.sPrev[1];
+        moves = history.length;
+        playSfx('undo'); updateHud(); renderHistory();
+      }
+
+      function move(dirKey) {
+        if (screen !== 'playing' || won) return;
+        const d = DIRS[dirKey];
+        if (!d) return;
+        const lvl = LEVELS[levelIdx];
+        if (!timerActive) timerActive = true;
+
+        const lPrev = [light.gx, light.gy];
+        const sPrev = [shadow.gx, shadow.gy];
+
+        let lMoved = false;
+        const nlx = light.gx + d.dx, nly = light.gy + d.dy;
+        if (!isWall(lvl.light, nlx, nly)) {
+          if (gfxMode === 'eveil') light.ghosts.push({ x: light.gx, y: light.gy, life: 0.48, maxLife: 0.48 });
+          if (gfxMode === 'eveil') {
+            const pFrom = gridToPixel(layout.lightBox, light.gx, light.gy);
+            const pTo = gridToPixel(layout.lightBox, nlx, nly);
+            cellRipples.push({ x: pTo.x, y: pTo.y, r: 4, maxR: layout.cell * 0.72, color: '#fbbf24', alpha: 0.65 });
+            if (Math.random() < 0.45) spawnBolt(pFrom.x, pFrom.y, pTo.x, pTo.y, '#fde68a', 0.14);
+          }
+          light.gx = nlx; light.gy = nly;
+          light.sx = d.dx !== 0 ? 1.24 : 0.82; light.sy = d.dy !== 0 ? 1.24 : 0.82;
+          lMoved = true;
+        } else {
+          light.bumpX = d.dx; light.bumpY = d.dy; light.bumpT = 1;
+          const p = gridToPixel(layout.lightBox, light.gx, light.gy);
+          spawnBurst(p.x + d.dx * (layout.cell * 0.4), p.y + d.dy * (layout.cell * 0.4), '#fbbf24', 8, 95);
+          if (gfxMode === 'eveil') spawnShockwave(p.x + d.dx * (layout.cell * 0.4), p.y + d.dy * (layout.cell * 0.4), '#fbbf24', layout.cell * 0.9);
+        }
+
+        let sMoved = false;
+        const nsx = shadow.gx - d.dx, nsy = shadow.gy - d.dy;
+        if (!isWall(lvl.shadow, nsx, nsy)) {
+          if (gfxMode === 'eveil') shadow.ghosts.push({ x: shadow.gx, y: shadow.gy, life: 0.48, maxLife: 0.48 });
+          if (gfxMode === 'eveil') {
+            const pFrom = gridToPixel(layout.shadowBox, shadow.gx, shadow.gy);
+            const pTo = gridToPixel(layout.shadowBox, nsx, nsy);
+            cellRipples.push({ x: pTo.x, y: pTo.y, r: 4, maxR: layout.cell * 0.72, color: '#c084fc', alpha: 0.65 });
+            if (Math.random() < 0.45) spawnBolt(pFrom.x, pFrom.y, pTo.x, pTo.y, '#d8b4fe', 0.14);
+          }
+          shadow.gx = nsx; shadow.gy = nsy;
+          shadow.sx = d.dx !== 0 ? 1.24 : 0.82; shadow.sy = d.dy !== 0 ? 1.24 : 0.82;
+          sMoved = true;
+        } else {
+          shadow.bumpX = -d.dx; shadow.bumpY = -d.dy; shadow.bumpT = 1;
+          const p = gridToPixel(layout.shadowBox, shadow.gx, shadow.gy);
+          spawnBurst(p.x - d.dx * (layout.cell * 0.4), p.y - d.dy * (layout.cell * 0.4), '#22d3ee', 8, 95);
+          if (gfxMode === 'eveil') spawnShockwave(p.x - d.dx * (layout.cell * 0.4), p.y - d.dy * (layout.cell * 0.4), '#a855f7', layout.cell * 0.9);
+        }
+
+        if (!lMoved && !sMoved) { shakeMag = 4; playSfx('bump'); return; }
+        if (!lMoved || !sMoved) { shakeMag = 2.5; playSfx('bump'); } else { playSfx('move'); }
+
+        let warped = false;
+        if (lMoved) {
+          const lp = findPortalDest(lvl.light, light.gx, light.gy);
+          if (lp) {
+            const p1 = gridToPixel(layout.lightBox, light.gx, light.gy);
+            spawnBurst(p1.x, p1.y, lp.color, 18, 160);
+            if (gfxMode === 'eveil') spawnShockwave(p1.x, p1.y, lp.color, layout.cell * 1.4);
+            light.gx = light.vx = lp.dest[0]; light.gy = light.vy = lp.dest[1];
+            const p2 = gridToPixel(layout.lightBox, light.gx, light.gy);
+            spawnBurst(p2.x, p2.y, lp.color, 18, 160);
+            if (gfxMode === 'eveil') spawnShockwave(p2.x, p2.y, lp.color, layout.cell * 1.4);
+            warped = true;
+          }
+        }
+        if (sMoved) {
+          const sp = findPortalDest(lvl.shadow, shadow.gx, shadow.gy);
+          if (sp) {
+            const p1 = gridToPixel(layout.shadowBox, shadow.gx, shadow.gy);
+            spawnBurst(p1.x, p1.y, sp.color, 18, 160);
+            if (gfxMode === 'eveil') spawnShockwave(p1.x, p1.y, sp.color, layout.cell * 1.4);
+            shadow.gx = shadow.vx = sp.dest[0]; shadow.gy = shadow.vy = sp.dest[1];
+            const p2 = gridToPixel(layout.shadowBox, shadow.gx, shadow.gy);
+            spawnBurst(p2.x, p2.y, sp.color, 18, 160);
+            if (gfxMode === 'eveil') spawnShockwave(p2.x, p2.y, sp.color, layout.cell * 1.4);
+            warped = true;
+          }
+        }
+        if (warped) playSfx('portal');
+
+        history.push({ dir: dirKey, lPrev, sPrev });
+        moves += 1;
+        updateHud(); renderHistory();
+
+        if (light.gx === lvl.light.door[0] && light.gy === lvl.light.door[1] &&
+            shadow.gx === lvl.shadow.door[0] && shadow.gy === lvl.shadow.door[1]) {
+          triggerVictory();
+        }
+      }
+
+      function computeStars(m, par) { return m <= par ? 3 : m <= par + 3 ? 2 : 1; }
+
+      function triggerVictory() {
+        won = true; timerActive = false; playSfx('win');
+        const pl = gridToPixel(layout.lightBox, light.gx, light.gy);
+        const ps = gridToPixel(layout.shadowBox, shadow.gx, shadow.gy);
+        spawnBurst(pl.x, pl.y, '#fbbf24', 36, 220);
+        spawnBurst(ps.x, ps.y, '#22d3ee', 36, 220);
+        if (gfxMode === 'eveil') {
+          shakeMag = 7;
+          spawnShockwave(pl.x, pl.y, '#fbbf24', layout.cell * 3.2);
+          spawnShockwave(ps.x, ps.y, '#a855f7', layout.cell * 3.2);
+          spawnBolt(pl.x, pl.y, ps.x, ps.y, '#f5d0fe', 0.45);
+          camTargetZoom = 1.045;
+        }
+
+        const lvl = LEVELS[levelIdx];
+        const stars = computeStars(moves, lvl.par);
+        const prev = save.records[levelIdx];
+        if (!prev || stars > prev.stars || (stars === prev.stars && moves < prev.moves) || (stars === prev.stars && moves === prev.moves && elapsedMs < prev.time)) {
+          save.records[levelIdx] = { stars, moves, time: elapsedMs };
+        }
+        if (levelIdx + 1 < LEVELS.length) save.unlocked = Math.max(save.unlocked, levelIdx + 2);
+        persistSave();
+
+        document.getElementById('victoryTitle').textContent = `Niveau ${levelIdx + 1} terminé`;
+        document.getElementById('vicTime').textContent = formatTime(elapsedMs);
+        document.getElementById('vicMoves').textContent = moves;
+        document.getElementById('vicPar').textContent = lvl.par;
+
+        const starsEl = document.getElementById('victoryStars');
+        starsEl.innerHTML = '';
+        for (let i = 1; i <= 3; i++) {
+          const filled = i <= stars;
+          starsEl.innerHTML += `<svg class="w-8 h-8 ${filled ? 'text-[#fbbf24] drop-shadow-[0_0_12px_rgba(251,191,36,0.7)]' : 'text-slate-700'}" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 6.91-1.01L12 2z"/></svg>`;
+        }
+        document.getElementById('btnNextLevel').textContent = levelIdx + 1 < LEVELS.length ? 'Niveau suivant' : 'Revenir au niveau 1';
+        setTimeout(() => {
+          if (levelIdx + 1 < LEVELS.length) {
+            loadLevel(levelIdx + 1);
+            showScreen('playing');
+          } else {
+            showScreen('victory');
+          }
+        }, 1200);
+      }
+
+      function showScreen(target) {
+        screen = target;
+        document.getElementById('titleScreen').classList.toggle('hidden-screen', target !== 'title');
+        document.getElementById('levelsScreen').classList.toggle('hidden-screen', target !== 'levels');
+        document.getElementById('victoryScreen').classList.toggle('hidden-screen', target !== 'victory');
+        const hud = document.getElementById('hudLayer');
+        hud.style.opacity = target === 'playing' || target === 'victory' ? '1' : '0';
+        hud.style.pointerEvents = target === 'playing' ? 'auto' : 'none';
+        if (target !== 'playing') document.getElementById('historyDrawer').classList.add('collapsed');
+      }
+
+      function renderLevelsGrid() {
+        const grid = document.getElementById('levelsGrid');
+        grid.innerHTML = '';
+        LEVELS.forEach((lvl, i) => {
+          const unlocked = i + 1 <= save.unlocked;
+          const rec = save.records[i];
+          const card = document.createElement('button');
+          card.disabled = !unlocked;
+          card.className = `rounded-2xl p-3 border text-left flex flex-col justify-between gap-2 transition ${unlocked ? 'bg-slate-900/75 hover:bg-slate-800/90 border-slate-700/70 hover:border-[#fbbf24]/60 cursor-pointer' : 'bg-slate-950/40 border-slate-800/50 opacity-50 cursor-not-allowed'}`;
+          let starHtml = '';
+          for (let s = 1; s <= 3; s++) {
+            starHtml += `<svg class="w-3.5 h-3.5 ${rec && s <= rec.stars ? 'text-[#fbbf24]' : 'text-slate-700'}" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 6.91-1.01L12 2z"/></svg>`;
+          }
+          card.innerHTML = `<div class="flex items-center justify-between"><span class="text-sm font-extrabold text-white">${unlocked ? i + 1 : ''}</span>${unlocked ? `<div class="flex gap-0.5">${starHtml}</div>` : `<svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>`}</div><div class="text-[11px] font-semibold text-slate-300 truncate">${lvl.name}</div><div class="text-[9px] text-slate-500 tabular-nums">${rec ? `${rec.moves} coups • ${formatTime(rec.time)}` : `Par ${lvl.par}`}</div>`;
+          card.addEventListener('click', () => { loadLevel(i); showScreen('playing'); });
+          grid.appendChild(card);
+        });
+      }
+
+      function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+            let bgImage = null;
+      let bgImageLoaded = false;
+      function loadCustomBgFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const img = new Image();
+          img.onload = () => { bgImage = img; bgImageLoaded = true; };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // Auto-chargement optionnel si "madara.jpg" est placé dans le même dossier
+      (function tryLoadLocalMadara() {
+        const img = new Image();
+        img.onload = () => { bgImage = img; bgImageLoaded = true; };
+        img.src = 'madara.jpg';
+      })();
+
+      function drawMadaraBackdrop() {
+        if (bgImageLoaded && bgImage) {
+          const iw = bgImage.naturalWidth || bgImage.width;
+          const ih = bgImage.naturalHeight || bgImage.height;
+          if (iw > 0 && ih > 0) {
+            // Animation fluide (respiration / zoom lent Ken Burns + léger balancement)
+            const zoom = 1.04 + 0.045 * Math.sin(clock * 0.55);
+            const panX = Math.sin(clock * 0.35) * vw * 0.018;
+            const panY = Math.cos(clock * 0.28) * vh * 0.014;
+            const scale = Math.max(vw / iw, vh / ih) * zoom;
+            const dw = iw * scale;
+            const dh = ih * scale;
+
+            ctx.save();
+            ctx.globalAlpha = 0.9;
+            ctx.drawImage(bgImage, (vw - dw) / 2 + panX, (vh - dh) / 2 + panY, dw, dh);
+
+            // Aura écarlate / violette pulsante autour de l'image
+            const pulse = 0.14 + 0.08 * Math.sin(clock * 2.1);
+            const auraOverlay = ctx.createRadialGradient(vw * 0.5, vh * 0.42, Math.min(vw, vh) * 0.08, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.8);
+            auraOverlay.addColorStop(0, `rgba(220, 38, 38, ${pulse})`);
+            auraOverlay.addColorStop(0.55, 'rgba(18, 6, 30, 0.34)');
+            auraOverlay.addColorStop(1, 'rgba(4, 2, 10, 0.82)');
+            ctx.fillStyle = auraOverlay;
+            ctx.fillRect(0, 0, vw, vh);
+
+            // Éclairs occasionnels qui traversent l'arrière-plan
+            if (Math.sin(clock * 6.7) > 0.95) {
+              ctx.strokeStyle = 'rgba(254, 202, 202, 0.72)';
+              ctx.shadowColor = '#ef4444';
+              ctx.shadowBlur = 18;
+              ctx.lineWidth = 2.2;
+              let lx = vw * (0.2 + 0.6 * (0.5 + 0.5 * Math.sin(clock * 31)));
+              let ly = 0;
+              ctx.beginPath();
+              ctx.moveTo(lx, ly);
+              for (let sIdx = 0; sIdx < 6; sIdx++) {
+                lx += Math.sin(clock * 83 + sIdx * 4.1) * 42;
+                ly += vh / 6;
+                ctx.lineTo(lx, ly);
+              }
+              ctx.stroke();
+            }
+
+            // Flash subtil lors d'une victoire ou d'un choc
+            if (shakeMag > 0.5) {
+              ctx.fillStyle = `rgba(239, 68, 68, ${Math.min(0.28, shakeMag * 0.035)})`;
+              ctx.fillRect(0, 0, vw, vh);
+            }
+
+            ctx.restore();
+            return;
+          }
+        }
+        const cx = vw * 0.5;
+        const cy = vh * 0.42;
+        const baseR = Math.min(vw, vh) * 0.46;
+        const s = Math.min(vw, vh) / 560;
+
+        // 1. Ciel apocalyptique : nébuleuses profondes + nuages d'orage en parallaxe
+        ctx.save();
+        const sky = ctx.createRadialGradient(cx, cy * 0.85, baseR * 0.12, cx, cy, Math.max(vw, vh) * 0.85);
+        sky.addColorStop(0, 'rgba(185, 28, 28, 0.34)');
+        sky.addColorStop(0.28, 'rgba(88, 28, 135, 0.28)');
+        sky.addColorStop(0.62, 'rgba(15, 23, 42, 0.45)');
+        sky.addColorStop(1, 'rgba(2, 1, 8, 0.92)');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, vw, vh);
+
+        // Nuages de chakra écarlates/violets dérivants
+        for (let c = 0; c < 6; c++) {
+          const cloudX = ((c * vw * 0.28 + clock * (8 + c * 2)) % (vw + 420)) - 210;
+          const cloudY = vh * (0.14 + (c % 3) * 0.18) + Math.sin(clock * 0.4 + c) * 14;
+          const cr = (150 + (c % 3) * 55) * s;
+          const cg = ctx.createRadialGradient(cloudX, cloudY, cr * 0.1, cloudX, cloudY, cr);
+          cg.addColorStop(0, c % 2 === 0 ? 'rgba(127, 29, 29, 0.22)' : 'rgba(76, 29, 149, 0.22)');
+          cg.addColorStop(0.6, 'rgba(15, 10, 30, 0.08)');
+          cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.ellipse(cloudX, cloudY, cr * 1.45, cr * 0.58, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 2. Lune Tsukuyomi Infini ultra-détaillée (Rinne-Sharingan)
+        ctx.save();
+        ctx.translate(cx, cy * 0.92);
+
+        // Couronne lumineuse externe + rayons crépusculaires
+        const halo = ctx.createRadialGradient(0, 0, baseR * 0.52, 0, 0, baseR * 1.55);
+        halo.addColorStop(0, 'rgba(239, 68, 68, 0.42)');
+        halo.addColorStop(0.35, 'rgba(168, 85, 247, 0.18)');
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath(); ctx.arc(0, 0, baseR * 1.55, 0, Math.PI * 2); ctx.fill();
+
+        // Rayons subtils rotatifs derrière la lune
+        ctx.save();
+        ctx.rotate(clock * 0.025);
+        for (let i = 0; i < 12; i++) {
+          ctx.rotate((Math.PI * 2) / 12);
+          const rayGrad = ctx.createLinearGradient(0, baseR * 0.5, 0, baseR * 1.35);
+          rayGrad.addColorStop(0, 'rgba(248, 113, 113, 0.14)');
+          rayGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = rayGrad;
+          ctx.beginPath();
+          ctx.moveTo(-14 * s, baseR * 0.5);
+          ctx.lineTo(14 * s, baseR * 0.5);
+          ctx.lineTo(42 * s, baseR * 1.35);
+          ctx.lineTo(-42 * s, baseR * 1.35);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Disque lunaire texturé et cratérisé
+        const moonR = baseR * 0.68;
+        const moonDisc = ctx.createRadialGradient(-moonR * 0.2, -moonR * 0.2, moonR * 0.08, 0, 0, moonR);
+        moonDisc.addColorStop(0, '#dc2626');
+        moonDisc.addColorStop(0.45, '#991b1b');
+        moonDisc.addColorStop(0.82, '#450a0a');
+        moonDisc.addColorStop(1, '#1e050d');
+        ctx.save();
+        ctx.globalAlpha = 0.58;
+        ctx.fillStyle = moonDisc;
+        ctx.beginPath(); ctx.arc(0, 0, moonR, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(252, 165, 165, 0.48)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // Anneaux concentriques du Rinne-Sharingan + 9 tomoes ciselés
+        ctx.rotate(clock * 0.045);
+        for (let rIdx = 1; rIdx <= 3; rIdx++) {
+          const rr = moonR * (0.28 + rIdx * 0.19);
+          ctx.strokeStyle = rIdx === 3 ? 'rgba(10, 2, 8, 0.72)' : 'rgba(20, 4, 14, 0.58)';
+          ctx.lineWidth = rIdx === 3 ? 2.8 : 2.0;
+          ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.stroke();
+
+          for (let t = 0; t < 3; t++) {
+            const ang = (t * Math.PI * 2) / 3 + rIdx * 0.52;
+            ctx.save();
+            ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr);
+            ctx.rotate(ang + Math.PI / 2);
+            ctx.fillStyle = 'rgba(8, 2, 8, 0.88)';
+            ctx.beginPath(); ctx.arc(0, 0, (6 + rIdx * 1.6) * s, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(0, -(6 + rIdx * 1.6) * s);
+            ctx.quadraticCurveTo(13 * s, -4 * s, 10 * s, 8 * s);
+            ctx.quadraticCurveTo(3 * s, 2 * s, 0, 0);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+        // Pupille centrale
+        ctx.fillStyle = '#090107';
+        ctx.beginPath(); ctx.arc(0, 0, moonR * 0.09, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        ctx.restore();
+
+        // 3. Chaîne de montagnes / falaises de la Vallée de la Fin (profondeur)
+        ctx.save();
+        // Plan lointain
+        ctx.fillStyle = 'rgba(16, 10, 28, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(0, vh);
+        ctx.lineTo(0, vh * 0.72);
+        ctx.lineTo(vw * 0.14, vh * 0.58);
+        ctx.lineTo(vw * 0.28, vh * 0.68);
+        ctx.lineTo(vw * 0.44, vh * 0.61);
+        ctx.lineTo(vw * 0.62, vh * 0.67);
+        ctx.lineTo(vw * 0.78, vh * 0.55);
+        ctx.lineTo(vw * 0.92, vh * 0.66);
+        ctx.lineTo(vw, vh * 0.60);
+        ctx.lineTo(vw, vh);
+        ctx.closePath();
+        ctx.fill();
+
+        // Plan rapproché avec crêtes éclairées par la lune rouge
+        ctx.fillStyle = 'rgba(7, 4, 16, 0.92)';
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.24)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, vh);
+        ctx.lineTo(0, vh * 0.80);
+        ctx.lineTo(vw * 0.18, vh * 0.73);
+        ctx.lineTo(vw * 0.34, vh * 0.82);
+        ctx.lineTo(vw * 0.50, vh * 0.78);
+        ctx.lineTo(vw * 0.68, vh * 0.84);
+        ctx.lineTo(vw * 0.86, vh * 0.71);
+        ctx.lineTo(vw, vh * 0.79);
+        ctx.lineTo(vw, vh);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 4. Armure spectrale du Susanoo complet (ailes + côtes + couronne)
+        ctx.save();
+        ctx.translate(cx, vh * 0.56 + Math.sin(clock * 1.1) * 5);
+        ctx.scale(s, s);
+        const susAlpha = 0.26 + 0.10 * Math.sin(clock * 2.2);
+
+        // Grandes ailes spectrales du Susanoo
+        for (let side = -1; side <= 1; side += 2) {
+          ctx.save();
+          ctx.scale(side, 1);
+          const wingGrad = ctx.createLinearGradient(60, -180, 390, 90);
+          wingGrad.addColorStop(0, `rgba(168, 85, 247, ${susAlpha * 0.9})`);
+          wingGrad.addColorStop(0.55, `rgba(109, 40, 217, ${susAlpha * 0.45})`);
+          wingGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = wingGrad;
+          ctx.strokeStyle = `rgba(216, 180, 254, ${susAlpha})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(75, -10);
+          ctx.bezierCurveTo(180, -170, 300, -210, 410, -120);
+          ctx.quadraticCurveTo(340, -60, 285, -35);
+          ctx.quadraticCurveTo(355, -10, 385, 45);
+          ctx.quadraticCurveTo(285, 25, 210, 35);
+          ctx.quadraticCurveTo(255, 85, 280, 125);
+          ctx.quadraticCurveTo(155, 95, 75, 40);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Côtes énergétiques et épaulettes de l'armure
+          ctx.shadowColor = '#a855f7';
+          ctx.shadowBlur = 16;
+          ctx.lineWidth = 3.2;
+          for (let rib = 0; rib < 4; rib++) {
+            const ry = -55 + rib * 50;
+            ctx.beginPath();
+            ctx.moveTo(42, ry);
+            ctx.bezierCurveTo(140 + rib * 22, ry - 32, 200 + rib * 18, ry + 36, 115 + rib * 14, ry + 95);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // 5. Silhouette de Madara Uchiwa + Gunbai + Orbes de vérité (Gudodama)
+        ctx.save();
+        const floatY = Math.sin(clock * 1.25) * 6;
+        ctx.translate(cx, vh * 0.66 + floatY);
+        ctx.scale(s, s);
+
+        // Auréole d'orbes noirs (Gudodama) flottant dans le dos
+        for (let orb = 0; orb < 7; orb++) {
+          const ang = -Math.PI * 0.85 + (orb / 6) * Math.PI * 0.7 + Math.sin(clock * 1.1 + orb) * 0.04;
+          const dist = 168;
+          const ox = Math.cos(ang) * dist;
+          const oy = Math.sin(ang) * dist - 55;
+          ctx.fillStyle = '#07030e';
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(ox, oy, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+
+        // Éventail Gunbai détaillé
+        ctx.save();
+        ctx.translate(96, -28);
+        ctx.rotate(0.45);
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.45)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0, 130); ctx.lineTo(0, -10); ctx.stroke();
+        const gGrad = ctx.createRadialGradient(0, -45, 8, 0, -45, 68);
+        gGrad.addColorStop(0, 'rgba(55, 16, 28, 0.88)');
+        gGrad.addColorStop(1, 'rgba(12, 4, 16, 0.96)');
+        ctx.fillStyle = gGrad;
+        ctx.beginPath(); ctx.ellipse(0, -45, 54, 68, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Deux tomoes sur le Gunbai
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+        ctx.beginPath(); ctx.arc(-18, -48, 8, 0, Math.PI * 2); ctx.arc(18, -48, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // Armure samouraï Uchiwa ombrée avec col relevé
+        const armorGrad = ctx.createLinearGradient(0, -40, 0, 210);
+        armorGrad.addColorStop(0, 'rgba(127, 29, 29, 0.92)');
+        armorGrad.addColorStop(0.5, 'rgba(42, 10, 24, 0.95)');
+        armorGrad.addColorStop(1, 'rgba(5, 3, 12, 0.99)');
+        ctx.fillStyle = armorGrad;
+        ctx.strokeStyle = 'rgba(216, 180, 254, 0.38)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-175, 220);
+        ctx.lineTo(-132, 34);
+        ctx.lineTo(-76, -34);
+        ctx.lineTo(-42, -52);
+        ctx.lineTo(0, -28);
+        ctx.lineTo(42, -52);
+        ctx.lineTo(76, -34);
+        ctx.lineTo(132, 34);
+        ctx.lineTo(175, 220);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Plaques d'armure ciselées
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.36)';
+        ctx.lineWidth = 1.6;
+        for (let p = 0; p < 3; p++) {
+          const py = 14 + p * 22;
+          ctx.beginPath();
+          ctx.moveTo(-118 - p * 9, py + 12); ctx.lineTo(-56, py);
+          ctx.moveTo(118 + p * 9, py + 12); ctx.lineTo(56, py);
+          ctx.stroke();
+        }
+
+        // Chevelure hérissée volumineuse avec reflets violets
+        ctx.fillStyle = '#06030d';
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.32)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-66, -16);
+        ctx.lineTo(-124, -56); ctx.lineTo(-88, -88);
+        ctx.lineTo(-132, -132); ctx.lineTo(-72, -142);
+        ctx.lineTo(-86, -198); ctx.lineTo(-28, -172);
+        ctx.lineTo(0, -222); ctx.lineTo(28, -170);
+        ctx.lineTo(88, -196); ctx.lineTo(74, -140);
+        ctx.lineTo(134, -130); ctx.lineTo(90, -86);
+        ctx.lineTo(122, -54); ctx.lineTo(66, -16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Yeux dualité Lumière (Or) / Ombre (Écarlate) avec éclat fin
+        const eyePulse = 0.82 + 0.18 * Math.sin(clock * 4.2);
+        ctx.save();
+        ctx.globalAlpha = eyePulse;
+        ctx.fillStyle = '#fef08a'; ctx.shadowColor = '#f59e0b'; ctx.shadowBlur = 20;
+        ctx.beginPath(); ctx.ellipse(-25, -94, 13, 4.4, 0.16, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fca5a5'; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 22;
+        ctx.beginPath(); ctx.ellipse(25, -94, 13, 4.4, -0.16, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        ctx.restore();
+
+        // 6. Anneau orbital de météorites (Tengai Shinsei)
+        ctx.save();
+        ctx.translate(cx, cy * 0.92);
+        for (let m = 0; m < 10; m++) {
+          const ang = clock * 0.16 + (m * Math.PI * 2) / 10;
+          const dist = baseR * (0.98 + 0.08 * Math.sin(clock * 0.9 + m));
+          const mx = Math.cos(ang) * dist;
+          const my = Math.sin(ang) * dist * 0.56;
+          const mr = (4.5 + (m % 3) * 2.8) * s;
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(ang * 2);
+          ctx.fillStyle = m % 2 === 0 ? 'rgba(28, 12, 40, 0.9)' : 'rgba(68, 14, 24, 0.9)';
+          ctx.strokeStyle = m % 2 === 0 ? 'rgba(192, 132, 252, 0.52)' : 'rgba(251, 191, 36, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(-mr, -mr * 0.4); ctx.lineTo(0, -mr);
+          ctx.lineTo(mr, -mr * 0.2); ctx.lineTo(mr * 0.6, mr);
+          ctx.lineTo(-mr * 0.7, mr * 0.7);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // 7. Flammes d'aura montant du bas + éclairs ramifiés occasionnels
+        ctx.save();
+        for (let i = 0; i < 8; i++) {
+          const px = (vw / 7) * i + Math.sin(clock * 0.9 + i * 1.1) * 30;
+          const ph = vh * (0.16 + 0.11 * Math.sin(clock * 1.7 + i * 1.5));
+          const fg = ctx.createLinearGradient(px, vh, px, vh - ph);
+          fg.addColorStop(0, i % 2 === 0 ? 'rgba(139, 92, 246, 0.26)' : 'rgba(220, 38, 38, 0.22)');
+          fg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.moveTo(px - 100, vh);
+          ctx.quadraticCurveTo(px + Math.sin(clock * 2.3 + i) * 40, vh - ph * 0.7, px, vh - ph);
+          ctx.quadraticCurveTo(px - Math.cos(clock * 2.1 + i) * 40, vh - ph * 0.55, px + 100, vh);
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (Math.sin(clock * 7.3) > 0.965) {
+          ctx.strokeStyle = 'rgba(233, 213, 255, 0.65)';
+          ctx.shadowColor = '#a855f7';
+          ctx.shadowBlur = 16;
+          ctx.lineWidth = 2.2;
+          let lx = cx + Math.sin(clock * 41) * vw * 0.3;
+          let ly = 0;
+          ctx.beginPath(); ctx.moveTo(lx, ly);
+          for (let step = 0; step < 6; step++) {
+            lx += Math.sin(clock * 97 + step * 3) * 44;
+            ly += vh / 6;
+            ctx.lineTo(lx, ly);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function spawnBolt(x1, y1, x2, y2, color = '#d8b4fe', life = 0.18) {
+        const segs = 5;
+        const pts = [{ x: x1, y: y1 }];
+        for (let i = 1; i < segs; i++) {
+          const t = i / segs;
+          const jitter = (1 - Math.abs(t - 0.5) * 1.4) * 12;
+          pts.push({
+            x: x1 + (x2 - x1) * t + (Math.random() - 0.5) * jitter,
+            y: y1 + (y2 - y1) * t + (Math.random() - 0.5) * jitter
+          });
+        }
+        pts.push({ x: x2, y: y2 });
+        lightningBolts.push({ pts, color, life, maxLife: life });
+      }
+
+      function drawBackground() {
+        const bg = ctx.createLinearGradient(0, 0, vw, vh);
+        if (gfxMode === 'eveil') {
+          bg.addColorStop(0, '#0a0414'); bg.addColorStop(0.5, '#12071e'); bg.addColorStop(1, '#04030c');
+        } else {
+          bg.addColorStop(0, '#040711'); bg.addColorStop(0.5, '#070e22'); bg.addColorStop(1, '#03060f');
+        }
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, vw, vh);
+
+        if (gfxMode === 'eveil') {
+          drawMadaraBackdrop();
+        } else {
+          const g1 = ctx.createRadialGradient(vw * 0.25 + Math.sin(clock * 0.25) * 40, vh * 0.28, 20, vw * 0.25, vh * 0.28, Math.max(vw, vh) * 0.55);
+          g1.addColorStop(0, 'rgba(245, 158, 11, 0.11)'); g1.addColorStop(1, 'rgba(245, 158, 11, 0)');
+          ctx.fillStyle = g1; ctx.fillRect(0, 0, vw, vh);
+
+          const g2 = ctx.createRadialGradient(vw * 0.78 + Math.cos(clock * 0.22) * 40, vh * 0.72, 20, vw * 0.78, vh * 0.72, Math.max(vw, vh) * 0.55);
+          g2.addColorStop(0, 'rgba(34, 211, 238, 0.11)'); g2.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.fillStyle = g2; ctx.fillRect(0, 0, vw, vh);
+        }
+
+        // Particules flottantes (braises écarlates / or / violet en Mode Éveil)
+        for (const m of motes) {
+          m.y -= m.speed * (gfxMode === 'eveil' ? 0.026 : 0.016); m.x += m.drift * 0.016;
+          if (m.y < -0.02) { m.y = 1.02; m.x = Math.random(); }
+          if (m.x < -0.02) m.x = 1.02; if (m.x > 1.02) m.x = -0.02;
+          ctx.globalAlpha = m.alpha * (0.65 + 0.35 * Math.sin(clock * 2 + m.x * 10));
+          ctx.fillStyle = m.isGold ? (gfxMode === 'eveil' ? '#ef4444' : '#fbbf24') : (gfxMode === 'eveil' ? '#c084fc' : '#22d3ee');
+          ctx.beginPath(); ctx.arc(m.x * vw, m.y * vh, m.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.save();
+        if (layout.sideBySide) {
+          const midX = (layout.lightBox.x + layout.lightBox.size + layout.shadowBox.x) / 2;
+          const grad = ctx.createLinearGradient(midX, layout.lightBox.y, midX, layout.lightBox.y + layout.lightBox.size);
+          grad.addColorStop(0, 'rgba(251, 191, 36, 0)'); grad.addColorStop(0.5, gfxMode === 'eveil' ? 'rgba(239, 68, 68, 0.5)' : 'rgba(148, 163, 184, 0.38)'); grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.strokeStyle = grad; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(midX, layout.lightBox.y + 10); ctx.lineTo(midX, layout.lightBox.y + layout.lightBox.size - 10); ctx.stroke();
+        } else {
+          const midY = (layout.lightBox.y + layout.lightBox.size + layout.shadowBox.y) / 2;
+          const grad = ctx.createLinearGradient(layout.lightBox.x, midY, layout.lightBox.x + layout.lightBox.size, midY);
+          grad.addColorStop(0, 'rgba(251, 191, 36, 0)'); grad.addColorStop(0.5, gfxMode === 'eveil' ? 'rgba(239, 68, 68, 0.5)' : 'rgba(148, 163, 184, 0.38)'); grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.strokeStyle = grad; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(layout.lightBox.x + 12, midY); ctx.lineTo(layout.lightBox.x + layout.lightBox.size - 12, midY); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawWorld(box, world, isLight, label) {
+        const { x, y, size } = box;
+        const { cell, gap, pad } = layout;
+        const accent = isLight ? '#fbbf24' : '#22d3ee';
+
+        ctx.save(); ctx.font = '700 10px Inter, sans-serif'; ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.fillText(label, x + 6, y - 9); ctx.restore();
+        ctx.save(); roundRect(x, y, size, size, 18); ctx.fillStyle = isLight ? 'rgba(16, 20, 38, 0.72)' : 'rgba(8, 18, 38, 0.76)'; ctx.fill(); ctx.lineWidth = 1.4;
+        ctx.strokeStyle = gfxMode === 'eveil'
+          ? (isLight ? 'rgba(251, 191, 36, 0.45)' : 'rgba(168, 85, 247, 0.5)')
+          : (isLight ? 'rgba(251, 191, 36, 0.32)' : 'rgba(34, 211, 238, 0.32)');
+        ctx.stroke(); ctx.restore();
+
+        for (let gy = 0; gy < GRID_SIZE; gy++) {
+          for (let gx = 0; gx < GRID_SIZE; gx++) {
+            const cx = x + pad + gx * (cell + gap), cy = y + pad + gy * (cell + gap);
+            const wall = world.walls.some(w => w[0] === gx && w[1] === gy);
+            roundRect(cx, cy, cell, cell, 9);
+            if (wall) {
+              const wg = ctx.createLinearGradient(cx, cy, cx + cell, cy + cell);
+              wg.addColorStop(0, isLight ? '#3a342a' : '#182b47'); wg.addColorStop(1, isLight ? '#1a1b28' : '#0b1526');
+              ctx.fillStyle = wg; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = isLight ? 'rgba(251, 191, 36, 0.32)' : 'rgba(34, 211, 238, 0.32)'; ctx.stroke();
+              roundRect(cx + 5, cy + 5, cell - 10, cell - 10, 5); ctx.strokeStyle = isLight ? 'rgba(251, 191, 36, 0.14)' : 'rgba(34, 211, 238, 0.14)'; ctx.stroke();
+            } else {
+              ctx.fillStyle = isLight ? 'rgba(255, 235, 190, 0.035)' : 'rgba(120, 220, 255, 0.035)'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(148, 163, 184, 0.09)'; ctx.stroke();
+            }
+          }
+        }
+
+        for (const p of world.portals) {
+          [p.a, p.b].forEach(pos => {
+            const pt = gridToPixel(box, pos[0], pos[1]);
+            const pulse = 1 + Math.sin(clock * 4) * 0.1;
+            ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(clock * 1.4); ctx.strokeStyle = p.color; ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.arc(0, 0, cell * 0.28 * pulse, 0, Math.PI * 1.5); ctx.stroke();
+            ctx.fillStyle = p.color + '33'; ctx.beginPath(); ctx.arc(0, 0, cell * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          });
+        }
+
+        const dp = gridToPixel(box, world.door[0], world.door[1]);
+        const pulse = 1 + Math.sin(clock * 3.2) * 0.09;
+        ctx.save(); ctx.translate(dp.x, dp.y);
+        const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, cell * 0.48 * pulse);
+        halo.addColorStop(0, isLight ? 'rgba(251, 191, 36, 0.35)' : 'rgba(34, 211, 238, 0.35)'); halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, cell * 0.48 * pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.rotate(isLight ? clock * 0.8 : -clock * 0.8); ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.arc(0, 0, cell * 0.34, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.rotate(Math.PI / 4); ctx.fillStyle = isLight ? 'rgba(251, 191, 36, 0.22)' : 'rgba(34, 211, 238, 0.22)';
+        const dSize = cell * 0.24 * pulse; ctx.fillRect(-dSize / 2, -dSize / 2, dSize, dSize); ctx.strokeRect(-dSize / 2, -dSize / 2, dSize, dSize); ctx.restore();
+      }
+
+      // Pupille stylisée type EMS + Aura Susanoo pour le Mode Éveil
+      function drawPupilEMS(r, isLight) {
+        const primary = isLight ? '#fbbf24' : '#22d3ee';
+        const secondary = isLight ? '#f59e0b' : '#a855f7';
+
+        // Aura "Susanoo" (cage énergétique translucide rotative)
+        ctx.save();
+        ctx.rotate(-clock * 1.15);
+        ctx.strokeStyle = secondary;
+        ctx.globalAlpha = 0.42 + 0.16 * Math.sin(clock * 4);
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 4; i++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.38, -0.45, 0.45);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Disque de base sombre / lumineux
+        const iris = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
+        if (isLight) {
+          iris.addColorStop(0, '#fffbeb');
+          iris.addColorStop(0.55, '#fbbf24');
+          iris.addColorStop(1, '#78350f');
+        } else {
+          iris.addColorStop(0, '#e0f2fe');
+          iris.addColorStop(0.45, '#a855f7');
+          iris.addColorStop(1, '#0c4a6e');
+        }
+        ctx.fillStyle = iris;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+
+        // Anneau extérieur net
+        ctx.strokeStyle = primary;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+
+        // Motif 3 pétales / tomoe entrelacés en rotation
+        ctx.save();
+        ctx.rotate(isLight ? clock * 2.2 : -clock * 2.2);
+        ctx.strokeStyle = '#040711';
+        ctx.lineWidth = Math.max(1.8, r * 0.14);
+        for (let i = 0; i < 3; i++) {
+          ctx.save();
+          ctx.rotate((i * Math.PI * 2) / 3);
+          ctx.beginPath();
+          ctx.ellipse(0, -r * 0.36, r * 0.22, r * 0.42, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        // Pupille centrale
+        ctx.fillStyle = '#040711';
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = primary;
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.09, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      function drawCharacter(box, ch, isLight) {
+        const pt = gridToPixel(box, ch.vx, ch.vy);
+        const bx = ch.bumpX * ch.bumpT * 7, by = ch.bumpY * ch.bumpT * 7;
+        const breath = 1 + Math.sin(clock * 4 + (isLight ? 0 : Math.PI)) * 0.045;
+        const r = layout.cell * 0.3;
+
+        // Rémanences fantômes "Limbo" (Mode Éveil)
+        if (gfxMode === 'eveil') {
+          for (const g of ch.ghosts) {
+            const gp = gridToPixel(box, g.x, g.y);
+            const alpha = Math.max(0, g.life / g.maxLife) * 0.48;
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(gp.x, gp.y);
+            ctx.strokeStyle = isLight ? '#fbbf24' : '#a855f7';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = isLight ? 'rgba(251,191,36,0.18)' : 'rgba(168,85,247,0.22)';
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // Traînée lumineuse
+        for (let i = 0; i < ch.trail.length; i++) {
+          const t = ch.trail[i], tp = gridToPixel(box, t.x, t.y);
+          ctx.globalAlpha = (i / ch.trail.length) * 0.28;
+          ctx.fillStyle = isLight ? '#fbbf24' : (gfxMode === 'eveil' ? '#a855f7' : '#22d3ee');
+          ctx.beginPath(); ctx.arc(tp.x, tp.y, r * (0.4 + 0.5 * (i / ch.trail.length)), 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.save(); ctx.translate(pt.x + bx, pt.y + by); ctx.scale(ch.sx * breath, ch.sy * breath);
+        const aura = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.9);
+        if (isLight) {
+          aura.addColorStop(0, 'rgba(251, 191, 36, 0.65)'); aura.addColorStop(1, 'rgba(0,0,0,0)');
+        } else {
+          aura.addColorStop(0, gfxMode === 'eveil' ? 'rgba(168, 85, 247, 0.65)' : 'rgba(34, 211, 238, 0.65)'); aura.addColorStop(1, 'rgba(0,0,0,0)');
+        }
+        ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2); ctx.fill();
+
+        if (gfxMode === 'eveil') {
+          drawPupilEMS(r, isLight);
+        } else {
+          const body = ctx.createRadialGradient(-r * 0.25, -r * 0.28, r * 0.1, 0, 0, r);
+          if (isLight) { body.addColorStop(0, '#fffbeb'); body.addColorStop(0.55, '#fbbf24'); body.addColorStop(1, '#d97706'); }
+          else { body.addColorStop(0, '#ecfeff'); body.addColorStop(0.55, '#22d3ee'); body.addColorStop(1, '#2563eb'); }
+          ctx.fillStyle = body; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.arc(-r * 0.28, -r * 0.28, r * 0.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now; clock += dt;
+
+        if (timerActive && !won && screen === 'playing') {
+          elapsedMs += dt * 1000;
+          document.getElementById('hudTimer').textContent = formatTime(elapsedMs);
+        }
+
+        const lerp = 1 - Math.exp(-16 * dt);
+        [light, shadow].forEach(ch => {
+          const prevX = ch.vx, prevY = ch.vy;
+          ch.vx += (ch.gx - ch.vx) * lerp; ch.vy += (ch.gy - ch.vy) * lerp;
+          ch.sx += (1 - ch.sx) * lerp; ch.sy += (1 - ch.sy) * lerp;
+          ch.bumpT = Math.max(0, ch.bumpT - dt * 5.5);
+          if (Math.hypot(ch.vx - prevX, ch.vy - prevY) > 0.008) {
+            ch.trail.push({ x: ch.vx, y: ch.vy });
+            if (ch.trail.length > 7) ch.trail.shift();
+          } else if (ch.trail.length > 0) ch.trail.shift();
+
+          for (let i = ch.ghosts.length - 1; i >= 0; i--) {
+            ch.ghosts[i].life -= dt;
+            if (ch.ghosts[i].life <= 0) ch.ghosts.splice(i, 1);
+          }
+        });
+
+        shakeMag = Math.max(0, shakeMag - dt * 22);
+        camZoom += (camTargetZoom - camZoom) * (1 - Math.exp(-5 * dt));
+        ctx.save();
+        if (Math.abs(camZoom - 1) > 0.001) {
+          ctx.translate(vw * 0.5, vh * 0.5);
+          ctx.scale(camZoom, camZoom);
+          ctx.translate(-vw * 0.5, -vh * 0.5);
+        }
+        if (shakeMag > 0.1) ctx.translate((Math.random() - 0.5) * shakeMag, (Math.random() - 0.5) * shakeMag);
+
+        drawBackground();
+        const lvl = LEVELS[levelIdx];
+        if (lvl) {
+          drawWorld(layout.lightBox, lvl.light, true, 'MONDE DE LA LUMIÈRE');
+          drawWorld(layout.shadowBox, lvl.shadow, false, 'MONDE DES OMBRES');
+          drawCharacter(layout.lightBox, light, true);
+          drawCharacter(layout.shadowBox, shadow, false);
+        }
+
+        // Ondes de choc
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 8);
+          sw.alpha -= dt * 1.9;
+          if (sw.alpha <= 0.02) { shockwaves.splice(i, 1); continue; }
+          ctx.save();
+          ctx.globalAlpha = sw.alpha;
+          ctx.strokeStyle = sw.color;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; p.life -= dt;
+          if (p.life <= 0) { particles.splice(i, 1); continue; }
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife); ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+        // Ondes de cases traversées
+        for (let i = cellRipples.length - 1; i >= 0; i--) {
+          const cr = cellRipples[i];
+          cr.r += (cr.maxR - cr.r) * Math.min(1, dt * 10);
+          cr.alpha -= dt * 2.4;
+          if (cr.alpha <= 0.02) { cellRipples.splice(i, 1); continue; }
+          ctx.save();
+          ctx.globalAlpha = cr.alpha;
+          ctx.strokeStyle = cr.color;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(cr.x, cr.y, cr.r, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+
+        // Éclairs ramifiés
+        for (let i = lightningBolts.length - 1; i >= 0; i--) {
+          const b = lightningBolts[i];
+          b.life -= dt;
+          if (b.life <= 0) { lightningBolts.splice(i, 1); continue; }
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, b.life / b.maxLife);
+          ctx.strokeStyle = b.color;
+          ctx.shadowColor = b.color;
+          ctx.shadowBlur = 12;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          b.pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Vignette cinématographique en Mode Éveil
+        if (gfxMode === 'eveil') {
+          const vig = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.32, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.75);
+          vig.addColorStop(0, 'rgba(0,0,0,0)');
+          vig.addColorStop(1, 'rgba(2, 1, 8, 0.52)');
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, vw, vh);
+        }
+
+        ctx.globalAlpha = 1; ctx.restore();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('keydown', e => {
+        if (screen !== 'playing') return;
+        const k = e.key.toLowerCase();
+        if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+        if (k === 'arrowup' || k === 'w') move('up');
+        else if (k === 'arrowdown' || k === 's') move('down');
+        else if (k === 'arrowleft' || k === 'a' || k === 'q') move('left');
+        else if (k === 'arrowright' || k === 'd') move('right');
+        else if (k === 'z') undo();
+        else if (k === 'r') loadLevel(levelIdx);
+        else if (k === 'g') toggleGfxMode();
+      });
+
+      let tsx = 0, tsy = 0;
+      canvas.addEventListener('touchstart', e => {
+        if (screen !== 'playing' || e.touches.length !== 1) return;
+        tsx = e.touches[0].clientX; tsy = e.touches[0].clientY;
+      }, { passive: true });
+      canvas.addEventListener('touchend', e => {
+        if (screen !== 'playing' || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - tsx, dy = e.changedTouches[0].clientY - tsy;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+        if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+        else move(dy > 0 ? 'down' : 'up');
+      }, { passive: true });
+
+      document.querySelectorAll('[data-dir]').forEach(btn => btn.addEventListener('click', () => move(btn.dataset.dir)));
+      document.getElementById('bgPhotoInput').addEventListener('change', e => {
+        if (e.target.files && e.target.files[0]) loadCustomBgFile(e.target.files[0]);
+      });
+      document.getElementById('btnGfxMode').addEventListener('click', toggleGfxMode);
+      document.getElementById('btnPlay').addEventListener('click', () => { ensureAudio(); loadLevel(Math.min(save.unlocked - 1, LEVELS.length - 1)); showScreen('playing'); });
+      document.getElementById('btnOpenLevelsFromTitle').addEventListener('click', () => { ensureAudio(); renderLevelsGrid(); showScreen('levels'); });
+      document.getElementById('btnBackToLevels').addEventListener('click', () => { renderLevelsGrid(); showScreen('levels'); });
+      document.getElementById('btnCloseLevelsScreen').addEventListener('click', () => showScreen('playing'));
+      document.getElementById('btnUndo').addEventListener('click', undo);
+      document.getElementById('btnReset').addEventListener('click', () => loadLevel(levelIdx));
+      document.getElementById('btnToggleHistory').addEventListener('click', () => document.getElementById('historyDrawer').classList.toggle('collapsed'));
+      document.getElementById('btnCloseHistory').addEventListener('click', () => document.getElementById('historyDrawer').classList.add('collapsed'));
+      document.getElementById('btnMute').addEventListener('click', () => setSoundEnabled(!soundOn));
+      document.getElementById('btnNextLevel').addEventListener('click', () => { loadLevel((levelIdx + 1) % LEVELS.length); showScreen('playing'); });
+      document.getElementById('btnReplay').addEventListener('click', () => { loadLevel(levelIdx); showScreen('playing'); });
+      document.getElementById('btnVicLevels').addEventListener('click', () => { renderLevelsGrid(); showScreen('levels'); });
+
+      window.addEventListener('resize', computeLayout);
+      window.onload = function () { computeLayout(); loadLevel(0); showScreen('title'); requestAnimationFrame(loop); };
+    })();
+  </script>
+</body>
+</html>
